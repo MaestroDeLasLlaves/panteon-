@@ -1,7 +1,8 @@
 extends Node
-## Estado global del mundo: emociones colectivas, eras historicas y cronicas.
+## Estado global del mundo: emociones colectivas, economia, eras historicas y cronicas.
 
-signal stats_changed(fe: int, miedo: int, herejia: int)
+signal stats_changed(fe: int, miedo: int, herejia: int, god_mana: int)
+signal economy_changed(gold_value: float, bread_price: int)
 signal era_changed(era_index: int, era_name: String, global_rule: String)
 signal chronicle_added(entry: String)
 
@@ -24,6 +25,10 @@ var fe: int = 50
 var miedo: int = 10
 var herejia: int = 5
 var god_mana: int = 100
+var max_god_mana: int = 200
+
+var gold_value: float = 1.0
+var bread_price: int = 5
 
 var current_era_index: int = 0
 var era_elapsed_seconds: float = 0.0
@@ -32,6 +37,9 @@ var current_global_rule: String = "Regla inicial: El mundo es joven y teme lo de
 var current_weather: String = "despejado"
 
 var chronicles: Array[String] = []
+var relics: Array[Dictionary] = []
+
+var _mana_regen_accum: float = 0.0
 
 
 func _process(delta: float) -> void:
@@ -40,12 +48,32 @@ func _process(delta: float) -> void:
 		if era_elapsed_seconds >= era_duration_seconds and current_era_index < ERA_NAMES.size() - 1:
 			advance_era("Paso del tiempo historico")
 
+		# Regeneracion pasiva de mana divino segun Fe y Miedo
+		_mana_regen_accum += delta
+		if _mana_regen_accum >= 2.0:
+			_mana_regen_accum = 0.0
+			var regen := maxi(1, int((fe + miedo * 0.5) / 25.0))
+			if god_mana < max_god_mana:
+				god_mana = mini(max_god_mana, god_mana + regen)
+				stats_changed.emit(fe, miedo, herejia, god_mana)
+
 
 func modify_attitudes(fe_delta: int, miedo_delta: int, herejia_delta: int) -> void:
 	fe = clampi(fe + fe_delta, 0, 100)
 	miedo = clampi(miedo + miedo_delta, 0, 100)
 	herejia = clampi(herejia + herejia_delta, 0, 100)
-	stats_changed.emit(fe, miedo, herejia)
+	stats_changed.emit(fe, miedo, herejia, god_mana)
+
+
+func spend_god_mana(amount: int) -> void:
+	god_mana = maxi(0, god_mana - amount)
+	stats_changed.emit(fe, miedo, herejia, god_mana)
+
+
+func adjust_economy(gold_delta: float) -> void:
+	gold_value = clampf(gold_value + gold_delta, 0.05, 5.0)
+	bread_price = maxi(1, int(round(5.0 / gold_value)))
+	economy_changed.emit(gold_value, bread_price)
 
 
 func advance_era(reason: String, custom_rule: String = "") -> void:
@@ -62,9 +90,14 @@ func advance_era(reason: String, custom_rule: String = "") -> void:
 
 func add_chronicle(entry: String) -> void:
 	chronicles.append(entry)
-	if chronicles.size() > 50:
+	if chronicles.size() > 60:
 		chronicles.pop_front()
 	chronicle_added.emit(entry)
+
+
+func add_relic(item_name: String, effect: String, creator: String = "Mundo") -> void:
+	relics.append({"nombre": item_name, "efecto": effect, "creador": creator})
+	add_chronicle("[RELIQUIA] %s creada por %s (%s)" % [item_name, creator, effect])
 
 
 func get_summary_dict() -> Dictionary:
@@ -76,6 +109,7 @@ func get_summary_dict() -> Dictionary:
 		"miedo": miedo,
 		"herejia": herejia,
 		"mana_dios": god_mana,
+		"precio_pan": bread_price,
 		"cronicas_recientes": chronicles.slice(max(0, chronicles.size() - 5), chronicles.size()),
 	}
 

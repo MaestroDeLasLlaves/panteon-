@@ -20,12 +20,10 @@ func _ready() -> void:
 
 
 func _load_credentials() -> void:
-	# 1. Prioridad: variable de entorno del sistema
 	var env_key := OS.get_environment("GEMINI_API_KEY")
 	if env_key != "":
 		api_key = env_key
 
-	# 2. Archivo local ignorado por Git (res://secrets.cfg)
 	var cfg := ConfigFile.new()
 	if cfg.load("res://secrets.cfg") == OK:
 		var file_key := str(cfg.get_value("gemini", "api_key", ""))
@@ -38,19 +36,9 @@ func has_valid_key() -> bool:
 	return api_key.strip_edges() != ""
 
 
-func send_player_intent(player_name: String, role_name: String, intent: String) -> void:
+func send_player_intent(player_name: String, role_name: String, intent: String, action_mode: String = "libre") -> void:
 	if not has_valid_key():
-		# Modo simulacion local si aun no han puesto su API key
-		var fallback := {
-			"narrativa": "[MODO SIN API KEY] %s (%s) decreto: '%s'" % [player_name, role_name, intent],
-			"coste_fe": 10,
-			"pata_de_mono": "",
-			"acciones": [
-				{"tipo": "change_npc_attitude", "fe": 5, "miedo": 5, "herejia": 0},
-				{"tipo": "spawn_entity", "entidad": "espiritu_prueba", "cantidad": 2, "color": "#66ccff"},
-			],
-		}
-		_emit_and_sync(fallback)
+		_emit_and_sync(_build_local_simulation(player_name, role_name, intent, action_mode))
 		return
 
 	if _is_busy:
@@ -73,6 +61,7 @@ func send_player_intent(player_name: String, role_name: String, intent: String) 
 						player_name,
 						role_name,
 						intent,
+						action_mode,
 						WorldState.get_summary_dict()
 					)
 				}]
@@ -88,6 +77,39 @@ func send_player_intent(player_name: String, role_name: String, intent: String) 
 	if err != OK:
 		_is_busy = false
 		request_failed.emit("No se pudo enviar la peticion HTTP: %s" % error_string(err))
+
+
+func _build_local_simulation(player_name: String, role_name: String, intent: String, action_mode: String) -> Dictionary:
+	match action_mode:
+		"forja":
+			return {
+				"narrativa": "[SIMULACION FORJA] %s forjo un artefacto inspirado en '%s'." % [player_name, intent],
+				"coste_fe": 0,
+				"pata_de_mono": "",
+				"acciones": [
+					{"tipo": "create_custom_item", "nombre": "Reliquia de %s" % player_name, "efecto": intent, "color": "#ffb703"}
+				],
+			}
+		"discurso":
+			return {
+				"narrativa": "[SIMULACION DISCURSO] %s (%s) grito en la plaza: '%s'" % [player_name, role_name, intent],
+				"coste_fe": 0,
+				"pata_de_mono": "",
+				"acciones": [
+					{"tipo": "change_npc_attitude", "fe": -5, "miedo": 0, "herejia": 12}
+				],
+			}
+		_:
+			return {
+				"narrativa": "[SIMULACION] %s (%s) ejecuto: '%s'" % [player_name, role_name, intent],
+				"coste_fe": 15 if role_name == "Dios" else 0,
+				"pata_de_mono": "",
+				"acciones": [
+					{"tipo": "change_npc_attitude", "fe": 5, "miedo": 5, "herejia": 0},
+					{"tipo": "create_area_effect", "efecto": "curacion", "radio": 100, "duracion": 10, "intensidad": 5, "zona": "plaza"},
+					{"tipo": "spawn_entity", "entidad": "espiritu", "cantidad": 2, "color": "#66ccff"},
+				],
+			}
 
 
 func _on_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:

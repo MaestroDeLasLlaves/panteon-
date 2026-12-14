@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 [autoload]
 
 WorldState="*res://core/WorldState.gd"
+ContractManager="*res://core/ContractManager.gd"
 NetworkManager="*res://network/NetworkManager.gd"
 AtomicActions="*res://core/AtomicActions.gd"
 GeminiClient="*res://ai/GeminiClient.gd"

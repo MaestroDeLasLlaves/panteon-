@@ -2,37 +2,46 @@
 
 Juego multijugador asimétrico en **Godot 4** impulsado por la **API de Gemini**.
 
+## Arquitectura del Proyecto
+
+* `core/`
+  * `WorldState.gd`: Fe, Miedo, Herejía, Maná divino, economía (valor del oro/pan) y Eras de 35 minutos.
+  * `ContractManager.gd`: Plegarias, pactos divinos y detección de perjurio.
+  * `AtomicActions.gd`: Ejecutor de las acciones JSON de Gemini (clima, entidades, zonas de efecto, objetos, estadísticas, eras).
+* `network/`
+  * `NetworkManager.gd`: Multijugador ENet (Host/Unirse, sincronización de jugadores, plegarias y respuestas de Gemini).
+* `ai/`
+  * `GeminiClient.gd`: Cliente HTTP hacia la API de Gemini (con modo simulación automático si no hay clave).
+  * `PromptBuilder.gd`: System prompt con regla *Pata de Mono* y catálogo de acciones atómicas.
+* `world/`
+  * `WorldMap.gd`: Mapa 2D (2400x1600) con Plaza, Templo, Forja Libre, Mercado, Bosque, Río y **Zona Ciega (Velo de Hierro)**.
+* `entities/`
+  * `PlayerAvatar.gd`: Avatar controlable (`WASD` + `Espacio` dash), cámara, vida, inventario y ocultamiento en Zona Ciega.
+  * `VillagerNPC.gd`: Aldeanos autónomos que rezan, trabajan, huyen o se rebelan según las emociones del mundo.
+  * `WorldItem.gd`: Reliquias y objetos recogibles en el mapa.
+  * `AreaEffectZone.gd`: Zonas activas de fuego, curación, veneno o hielo.
+* `ui/`
+  * `GameUI.gd`: HUD adaptado al rol, consola libre, plegarias, forja, discursos y crónicas.
+
+---
+
 ## Reglas de Equipo (Cero Conflictos en Git)
 
-### División de carpetas
-* **Persona 1 (Mundo, Entidades y Red):**
-  * `world/`
-  * `entities/`
-  * `network/`
-* **Persona 2 (Cerebro IA, Core y UI):**
-  * `ai/`
-  * `core/`
-  * `ui/`
+* **Persona 1 (Mundo, Entidades y Red):** `world/`, `entities/`, `network/`
+* **Persona 2 (Cerebro IA, Core y UI):** `ai/`, `core/`, `ui/`
 
-> **Regla importante:** Eviten editar `project.godot` o `scenes/main/Main.tscn` los dos al mismo tiempo sin avisarse antes.
+> Eviten editar `project.godot` o `scenes/main/Main.tscn` al mismo tiempo sin avisarse antes.
 
 ### Flujo diario de Git
-1. Antes de empezar:
-   ```bash
-   git checkout main
-   git pull origin main
-   ```
-2. Crea tu rama para tu tarea:
-   ```bash
-   git checkout -b feat/mi-tarea
-   ```
-3. Guarda y sube tus cambios:
-   ```bash
-   git add .
-   git commit -m "Descripción corta del cambio"
-   git push origin feat/mi-tarea
-   ```
-4. Hagan Merge / Pull Request en GitHub hacia `main`.
+```bash
+git checkout main
+git pull origin main
+git checkout -b feat/mi-tarea
+# ... trabajar ...
+git add .
+git commit -m "Descripción del cambio"
+git push origin feat/mi-tarea
+```
 
 ---
 

@@ -1,5 +1,5 @@
 extends Node
-## Gestor multijugador ENet para sincronizar jugadores, roles y decretos de Gemini.
+## Gestor multijugador ENet: sincroniza jugadores, roles, plegarias y acciones Gemini.
 
 signal players_updated(players: Dictionary)
 signal connection_status_changed(status: String)
@@ -53,27 +53,74 @@ func join_game(address: String, player_name: String, role: int, port: int = DEFA
 	return OK
 
 
-func submit_free_action(text: String) -> void:
+func update_local_profile(player_name: String, role: int) -> void:
+	local_name = player_name
+	local_role = role
+	if not multiplayer.has_multiplayer_peer():
+		players[1] = {"name": local_name, "role": local_role}
+		players_updated.emit(players)
+	elif multiplayer.is_server():
+		players[1] = {"name": local_name, "role": local_role}
+		_rpc_sync_players.rpc(players)
+	else:
+		_rpc_register_player.rpc_id(1, local_name, local_role)
+
+
+func submit_free_action(text: String, action_mode: String = "libre") -> void:
 	if text.strip_edges() == "":
 		return
-	if not multiplayer.has_multiplayer_peer():
-		_process_action_on_host(local_name, local_role, text)
-		return
-	if multiplayer.is_server():
-		_process_action_on_host(local_name, local_role, text)
+	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		_process_action_on_host(local_name, local_role, text, action_mode)
 	else:
-		_rpc_request_free_action.rpc_id(1, local_name, local_role, text)
+		_rpc_request_free_action.rpc_id(1, local_name, local_role, text, action_mode)
+
+
+func submit_prayer(text: String) -> void:
+	if text.strip_edges() == "":
+		return
+	var my_id := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		_rpc_broadcast_prayer(local_name, my_id, text)
+	else:
+		_rpc_send_prayer_to_host.rpc_id(1, local_name, text)
+
+
+func resolve_prayer(prayer_id: int, accepted: bool) -> void:
+	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		ContractManager.resolve_prayer(prayer_id, accepted)
+	else:
+		_rpc_resolve_prayer.rpc_id(1, prayer_id, accepted)
 
 
 @rpc("any_peer", "reliable")
-func _rpc_request_free_action(player_name: String, role: int, text: String) -> void:
+func _rpc_request_free_action(player_name: String, role: int, text: String, action_mode: String) -> void:
 	if not multiplayer.is_server():
 		return
-	_process_action_on_host(player_name, role, text)
+	_process_action_on_host(player_name, role, text, action_mode)
 
 
-func _process_action_on_host(player_name: String, role: int, text: String) -> void:
-	GeminiClient.send_player_intent(player_name, WorldState.role_to_string(role), text)
+func _process_action_on_host(player_name: String, role: int, text: String, action_mode: String) -> void:
+	GeminiClient.send_player_intent(player_name, WorldState.role_to_string(role), text, action_mode)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_send_prayer_to_host(player_name: String, text: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	_rpc_broadcast_prayer.rpc(player_name, sender_id, text)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_broadcast_prayer(player_name: String, peer_id: int, text: String) -> void:
+	ContractManager.submit_prayer(player_name, peer_id, text)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_resolve_prayer(prayer_id: int, accepted: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	ContractManager.resolve_prayer(prayer_id, accepted)
 
 
 @rpc("authority", "call_local", "reliable")
