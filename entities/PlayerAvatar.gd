@@ -29,11 +29,18 @@ var level: int = 1
 var xp: int = 0
 var xp_next: int = 50
 
+var thirst: float = 100.0
+var ambient_temp: float = 22.0
+var body_temp: float = 22.0
+
 var resources: Dictionary = {
 	"madera": 6,
 	"piedra": 4,
 	"oro": 5,
 	"comida": 3,
+	"agua": 2,
+	"te": 0,
+	"nectar": 0,
 	"esencia": 0,
 }
 
@@ -41,6 +48,7 @@ var selected_build: String = "fogata"
 var inventory: Array[Dictionary] = []
 var in_blind_zone: bool = false
 var near_station: String = ""
+var near_water: bool = false
 
 var _camera: Camera2D
 var _shadow_sprite: Sprite2D
@@ -57,6 +65,7 @@ var _attack_swing: float = 0.0
 var _swing_angle: float = 0.0
 var _skill_cd: float = 0.0
 var _buff_timer: float = 0.0
+var _survival_timer: float = 0.0
 var _sync_timer: float = 0.0
 var _target_remote_pos: Vector2 = Vector2.ZERO
 var _anim_t: float = 0.0
@@ -157,6 +166,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				build_structure(selected_build)
 			KEY_3:
 				use_role_ability()
+			KEY_5:
+				drink_or_fill()
 
 
 func _process(delta: float) -> void:
@@ -177,6 +188,7 @@ func _process(delta: float) -> void:
 	if is_local_player:
 		_handle_local_movement(delta)
 		_check_environment()
+		_update_survival(delta)
 		_sync_timer += delta
 		if _sync_timer >= 0.05 and multiplayer.has_multiplayer_peer():
 			_sync_timer = 0.0
@@ -307,6 +319,89 @@ func eat_food() -> void:
 	resources_updated.emit(resources, level, xp, xp_next)
 
 
+func drink_or_fill() -> void:
+	if role == WorldState.Role.DIOS:
+		return
+	if near_water:
+		thirst = minf(100.0, thirst + 40.0)
+		body_temp = maxf(20.0, body_temp - 4.0)
+		resources["agua"] = mini(6, int(resources.get("agua", 0)) + 2)
+		WorldState.add_chronicle("[AGUA] %s bebio del rio y lleno su cantimplora." % player_name)
+		resources_updated.emit(resources, level, xp, xp_next)
+		return
+	if int(resources.get("te", 0)) > 0:
+		resources["te"] -= 1
+		thirst = minf(100.0, thirst + 45.0)
+		body_temp = minf(28.0, body_temp + 6.0)
+		apply_heal(20)
+		WorldState.add_chronicle("[BEBIDA] %s tomo Te Caliente (+Salud, +Calor)." % player_name)
+		resources_updated.emit(resources, level, xp, xp_next)
+		return
+	if int(resources.get("nectar", 0)) > 0:
+		resources["nectar"] -= 1
+		thirst = minf(100.0, thirst + 55.0)
+		speed_multiplier = 1.45
+		_buff_timer = 6.0
+		WorldState.add_chronicle("[BEBIDA] %s tomo Nectar Arcano (+Velocidad)." % player_name)
+		resources_updated.emit(resources, level, xp, xp_next)
+		return
+	if int(resources.get("agua", 0)) > 0:
+		resources["agua"] -= 1
+		thirst = minf(100.0, thirst + 45.0)
+		body_temp = maxf(18.0, body_temp - 4.0)
+		resources_updated.emit(resources, level, xp, xp_next)
+
+
+func _update_survival(delta: float) -> void:
+	if role == WorldState.Role.DIOS:
+		thirst = 100.0
+		body_temp = 22.0
+		return
+
+	_survival_timer += delta
+	if _survival_timer < 1.5:
+		return
+	_survival_timer = 0.0
+
+	var map := get_parent().get_parent() if get_parent() else null
+	var base_t := 22.0
+	match near_station:
+		"Desierto Dorado":
+			base_t = 41.0
+		"Montana Rocosa":
+			base_t = 6.0
+		"Pantano Arcano":
+			base_t = 14.0
+		"Bosque Denso":
+			base_t = 18.0
+		"Rio":
+			base_t = 16.0
+
+	if WorldState.is_night:
+		base_t -= 10.0
+	match WorldState.current_weather:
+		"lluvia", "tormenta":
+			base_t -= 6.0
+		"nieve":
+			base_t -= 15.0
+		"eclipse":
+			base_t -= 12.0
+
+	if map and map.has_method("is_near_campfire") and map.is_near_campfire(position):
+		base_t += 16.0
+
+	ambient_temp = base_t
+	body_temp = lerpf(body_temp, ambient_temp, 0.22)
+
+	var thirst_drain := 1.0 if ambient_temp < 30.0 else 2.4
+	thirst = maxf(0.0, thirst - thirst_drain)
+
+	if thirst <= 0.0:
+		apply_damage(2)
+	if body_temp >= 38.0 or body_temp <= 4.0:
+		apply_damage(2)
+
+
 func build_structure(kind: String) -> bool:
 	if role == WorldState.Role.DIOS:
 		return false
@@ -410,6 +505,18 @@ func craft_recipe(recipe_id: String) -> bool:
 				resources["oro"] -= WorldState.bread_price
 				gain_resource("comida", 2)
 				return true
+		"te":
+			if int(resources.get("comida", 0)) >= 1 and int(resources.get("agua", 0)) >= 1:
+				resources["comida"] -= 1
+				resources["agua"] -= 1
+				gain_resource("te", 1)
+				return true
+		"nectar":
+			if int(resources.get("esencia", 0)) >= 1 and int(resources.get("agua", 0)) >= 1:
+				resources["esencia"] -= 1
+				resources["agua"] -= 1
+				gain_resource("nectar", 1)
+				return true
 	return false
 
 
@@ -443,6 +550,8 @@ func _check_environment() -> void:
 		in_blind_zone = map.is_in_blind_zone(position)
 	if map.has_method("get_station_at"):
 		near_station = map.get_station_at(position)
+	if map.has_method("is_near_water"):
+		near_water = map.is_near_water(position)
 
 	if was_blind != in_blind_zone or old_station != near_station:
 		stats_updated.emit(hp, max_hp, in_blind_zone, near_station, inventory)

@@ -28,7 +28,9 @@ var _miedo_bar: ProgressBar
 var _herejia_bar: ProgressBar
 var _mana_bar: ProgressBar
 var _hp_bar: ProgressBar
+var _thirst_bar: ProgressBar
 var _xp_bar: ProgressBar
+var _temp_label: Label
 
 var _left_panel: PanelContainer
 var _craft_panel: PanelContainer
@@ -40,6 +42,7 @@ var _chronicle_log: RichTextLabel
 var _intent_input: LineEdit
 
 var _build_btn: Button
+var _drink_btn: Button
 var _skill_btn: Button
 var _prayer_btn: Button
 var _forge_btn: Button
@@ -202,9 +205,11 @@ func _build_ui() -> void:
 	heart_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	top_hbox.add_child(heart_rect)
 
-	_hp_bar = _make_bar("SALUD", Color("#e63946"), top_hbox, 88)
+	_hp_bar = _make_bar("SALUD", Color("#e63946"), top_hbox, 78)
 	_hp_bar.value = 100
-	_xp_bar = _make_bar("XP", Color("#3a86ff"), top_hbox, 76)
+	_thirst_bar = _make_bar("SED", Color("#00b4d8"), top_hbox, 70)
+	_thirst_bar.value = 100
+	_xp_bar = _make_bar("XP", Color("#3a86ff"), top_hbox, 66)
 
 	var info_vbox := VBoxContainer.new()
 	info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -223,6 +228,11 @@ func _build_ui() -> void:
 	_biome_label.text = "Aldea Central"
 	_style_label(_biome_label, 11, Color("#1d3557"))
 	line1.add_child(_biome_label)
+
+	_temp_label = Label.new()
+	_temp_label.text = "22°C"
+	_style_label(_temp_label, 11, Color("#2a9d8f"))
+	line1.add_child(_temp_label)
 
 	_status_label = Label.new()
 	_status_label.text = "Local"
@@ -327,8 +337,8 @@ func _build_ui() -> void:
 
 	# 3. Panel de Crafteo Rapido
 	_craft_panel = PanelContainer.new()
-	_craft_panel.position = Vector2(440, 180)
-	_craft_panel.size = Vector2(400, 235)
+	_craft_panel.position = Vector2(440, 150)
+	_craft_panel.size = Vector2(420, 315)
 	_craft_panel.visible = false
 	_craft_panel.add_theme_stylebox_override("panel", _make_pixel_panel_style())
 	add_child(_craft_panel)
@@ -338,7 +348,7 @@ func _build_ui() -> void:
 	_craft_panel.add_child(c_vbox)
 
 	var c_title := Label.new()
-	c_title.text = "CRAFTEO RAPIDO"
+	c_title.text = "CRAFTEO Y BEBIDAS"
 	_style_label(c_title, 12, Color("#6b3e1b"))
 	c_vbox.add_child(c_title)
 
@@ -353,6 +363,18 @@ func _build_ui() -> void:
 	_style_button(armor_btn, ICON_CRATE)
 	armor_btn.pressed.connect(func(): _do_craft("armadura"))
 	c_vbox.add_child(armor_btn)
+
+	var tea_btn := Button.new()
+	tea_btn.text = "Te Caliente (+Sed, +HP, +Calor) [1 Com, 1 Agua]"
+	_style_button(tea_btn, heart_atlas)
+	tea_btn.pressed.connect(func(): _do_craft("te"))
+	c_vbox.add_child(tea_btn)
+
+	var nectar_btn := Button.new()
+	nectar_btn.text = "Nectar Arcano (+Sed, +Velocidad) [1 Ese, 1 Agua]"
+	_style_button(nectar_btn, ICON_BOOK)
+	nectar_btn.pressed.connect(func(): _do_craft("nectar"))
+	c_vbox.add_child(nectar_btn)
 
 	var bread_btn := Button.new()
 	bread_btn.text = "Comprar Comida (+2 Comida) [Oro]"
@@ -448,17 +470,17 @@ func _build_ui() -> void:
 
 	# 7. Hotbar de Juego con iconos pixel-art
 	var hotbar := PanelContainer.new()
-	hotbar.position = Vector2(180, 648)
-	hotbar.size = Vector2(920, 60)
+	hotbar.position = Vector2(110, 648)
+	hotbar.size = Vector2(1060, 60)
 	hotbar.add_theme_stylebox_override("panel", _make_pixel_panel_style())
 	add_child(hotbar)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", 6)
 	hotbar.add_child(hbox)
 
 	var atk_btn := Button.new()
-	atk_btn.text = "[Click/F] Atacar/Picar"
+	atk_btn.text = "[Click/F] Atacar"
 	_style_button(atk_btn, ICON_SWORD)
 	atk_btn.pressed.connect(_trigger_attack)
 	hbox.add_child(atk_btn)
@@ -469,8 +491,14 @@ func _build_ui() -> void:
 	eat_btn.pressed.connect(_trigger_eat)
 	hbox.add_child(eat_btn)
 
+	_drink_btn = Button.new()
+	_drink_btn.text = "[5] Beber"
+	_style_button(_drink_btn)
+	_drink_btn.pressed.connect(_trigger_drink)
+	hbox.add_child(_drink_btn)
+
 	_build_btn = Button.new()
-	_build_btn.text = "[2] Construir: Fogata"
+	_build_btn.text = "[2] Fogata"
 	_style_button(_build_btn, ICON_CRATE)
 	_build_btn.pressed.connect(_cycle_and_build)
 	hbox.add_child(_build_btn)
@@ -482,7 +510,7 @@ func _build_ui() -> void:
 	hbox.add_child(_skill_btn)
 
 	var ai_toggle := Button.new()
-	ai_toggle.text = "[TAB] IA/Gemini"
+	ai_toggle.text = "[TAB] IA"
 	_style_button(ai_toggle)
 	ai_toggle.pressed.connect(func(): _gemini_panel.visible = not _gemini_panel.visible)
 	hbox.add_child(ai_toggle)
@@ -493,21 +521,42 @@ func _process(_delta: float) -> void:
 	if lp and lp.get("max_hp") != null:
 		_hp_bar.max_value = int(lp.get("max_hp"))
 		_hp_bar.value = int(lp.get("hp"))
+		_thirst_bar.value = float(lp.get("thirst"))
 		var lvl := int(lp.get("level"))
 		_xp_bar.max_value = int(lp.get("xp_next"))
 		_xp_bar.value = int(lp.get("xp"))
 		var res: Dictionary = lp.get("resources")
-		_resources_label.text = "Nv.%d | Mad:%d | Pie:%d | Oro:%d | Com:%d | Ese:%d" % [
+		_resources_label.text = "Nv.%d | Mad:%d Pie:%d Oro:%d Com:%d Agua:%d Te:%d Nec:%d Ese:%d" % [
 			lvl,
 			int(res.get("madera", 0)),
 			int(res.get("piedra", 0)),
 			int(res.get("oro", 0)),
 			int(res.get("comida", 0)),
+			int(res.get("agua", 0)),
+			int(res.get("te", 0)),
+			int(res.get("nectar", 0)),
 			int(res.get("esencia", 0)),
 		]
 		var st := str(lp.get("near_station"))
 		var blind := bool(lp.get("in_blind_zone"))
 		_biome_label.text = "%s%s" % [st if st != "" else "Explorando", " [OCULTO]" if blind else ""]
+
+		var bt := float(lp.get("body_temp"))
+		var t_warn := ""
+		var t_col := Color("#2a9d8f")
+		if bt >= 36.0:
+			t_warn = " CALOR!"
+			t_col = Color("#e63946")
+		elif bt <= 6.0:
+			t_warn = " FRIO!"
+			t_col = Color("#457b9d")
+		_temp_label.text = "%d°C%s" % [int(round(bt)), t_warn]
+		_temp_label.add_theme_color_override("font_color", t_col)
+
+		if bool(lp.get("near_water")):
+			_drink_btn.text = "[5] Beber/Llenar Rio"
+		else:
+			_drink_btn.text = "[5] Beber"
 
 
 func _get_local_player() -> Node:
@@ -525,6 +574,12 @@ func _trigger_eat() -> void:
 	var lp := _get_local_player()
 	if lp and lp.has_method("eat_food"):
 		lp.eat_food()
+
+
+func _trigger_drink() -> void:
+	var lp := _get_local_player()
+	if lp and lp.has_method("drink_or_fill"):
+		lp.drink_or_fill()
 
 
 func _cycle_and_build() -> void:

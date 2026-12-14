@@ -157,8 +157,30 @@ func get_biome_at(pos: Vector2) -> String:
 	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
-		return str(_loaded_chunks[c].get("biome"))
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("get_local_biome"):
+			return chunk.get_local_biome(pos - chunk.position)
+		return str(chunk.get("biome"))
 	return "Desconocido"
+
+
+func is_near_water(pos: Vector2) -> bool:
+	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var c := Vector2i(cx, cy)
+	if _loaded_chunks.has(c):
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("is_near_water"):
+			return chunk.is_near_water(pos - chunk.position)
+	return false
+
+
+func is_near_campfire(pos: Vector2) -> bool:
+	for st in _structures_container.get_children():
+		var st_node := st as Node2D
+		if st_node and st_node.get("kind") == "fogata" and st_node.global_position.distance_to(pos) <= 130.0:
+			return true
+	return false
 
 
 func is_in_blind_zone(pos: Vector2) -> bool:

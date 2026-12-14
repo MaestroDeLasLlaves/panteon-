@@ -2,6 +2,7 @@ extends Control
 ## Menu Principal, Selector de Mundos con previsualizacion procedural, Unirse por IP y Ajustes.
 
 const BACKDROP_SCRIPT := preload("res://scenes/menu/MenuBackdrop.gd")
+const CHUNK_CLASS := preload("res://world/WorldChunk.gd")
 const FONT_PIXEL := preload("res://assets/theme/font_normal.ttf")
 const TEX_PANEL := preload("res://assets/theme/theme_1/nine_path_panel.png")
 const TEX_PANEL_BG := preload("res://assets/theme/theme_1/nine_path_bg.png")
@@ -513,24 +514,25 @@ func _generate_minimap_preview(seed_val: int) -> void:
 
 	for px in range(size_px):
 		for py in range(size_px):
-			var cx := px - half
-			var cy := py - half
-			if cx == 0 and cy == 0:
-				img.set_pixel(px, py, Color("#ffd166")) # Aldea Central
-				continue
-			var n_val := noise.get_noise_2d(cx * 18.0, cy * 18.0)
-			var m_val := noise.get_noise_2d(cx * 18.0 + 400.0, cy * 18.0 + 400.0)
-			var col := Color("#52b788") # Pradera
-			if abs(noise.get_noise_2d(cx * 7.0, cy * 2.0)) < 0.06:
-				col = Color("#3a86ff") # Rio
-			elif n_val < -0.25:
-				col = Color("#1b4332") # Bosque
-			elif n_val > 0.30:
-				col = Color("#6c757d") # Montana
-			elif m_val < -0.22:
-				col = Color("#e9c46a") # Desierto
-			elif m_val > 0.32:
-				col = Color("#3c5a5a") # Pantano
+			var wx := (px - half) * 2
+			var wy := (py - half) * 2
+			var tb := CHUNK_CLASS.sample_tile_biome(wx, wy, noise)
+			var col := Color("#52b788")
+			match tb:
+				"Aldea Central":
+					col = Color("#ffd166")
+				"Rio":
+					col = Color("#3a86ff")
+				"Orilla":
+					col = Color("#c89f72")
+				"Bosque Denso":
+					col = Color("#1b4332")
+				"Montana Rocosa":
+					col = Color("#6c757d")
+				"Desierto Dorado":
+					col = Color("#e9c46a")
+				"Pantano Arcano":
+					col = Color("#3c5a5a")
 			img.set_pixel(px, py, col)
 
 	img.resize(260, 260, Image.INTERPOLATE_NEAREST)
