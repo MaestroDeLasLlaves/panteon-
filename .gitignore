@@ -18,3 +18,7 @@ builds/
 secrets.cfg
 .env
 *.key
+
+# Accidental nested clone
+panteon-/
+
