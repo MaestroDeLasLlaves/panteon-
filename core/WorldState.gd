@@ -1,8 +1,9 @@
 extends Node
-## Estado global del mundo: emociones colectivas, economia, eras historicas y cronicas.
+## Estado global del mundo: ciclo dia/noche, emociones colectivas, economia, eras y cronicas.
 
 signal stats_changed(fe: int, miedo: int, herejia: int, god_mana: int)
 signal economy_changed(gold_value: float, bread_price: int)
+signal time_changed(hour: float, is_night: bool, day_count: int)
 signal era_changed(era_index: int, era_name: String, global_rule: String)
 signal chronicle_added(entry: String)
 
@@ -24,35 +25,53 @@ const ERA_NAMES: Array[String] = [
 var fe: int = 50
 var miedo: int = 10
 var herejia: int = 5
-var god_mana: int = 100
+var god_mana: int = 120
 var max_god_mana: int = 200
 
 var gold_value: float = 1.0
 var bread_price: int = 5
 
+# Ciclo dia/noche (0.0 a 24.0 horas; 1 dia completo = 3 minutos reales)
+var time_of_day: float = 9.0
+var day_count: int = 1
+var is_night: bool = false
+
 var current_era_index: int = 0
 var era_elapsed_seconds: float = 0.0
 var era_duration_seconds: float = 2100.0 # 35 minutos por era
-var current_global_rule: String = "Regla inicial: El mundo es joven y teme lo desconocido."
+var current_global_rule: String = "Regla inicial: Explora, recolecta, construye y sobrevive."
 var current_weather: String = "despejado"
 
 var chronicles: Array[String] = []
 var relics: Array[Dictionary] = []
 
 var _mana_regen_accum: float = 0.0
+var _time_emit_accum: float = 0.0
 
 
 func _process(delta: float) -> void:
 	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		# Avance del dia (24h cada 180s)
+		time_of_day += delta * (24.0 / 180.0)
+		if time_of_day >= 24.0:
+			time_of_day -= 24.0
+			day_count += 1
+			add_chronicle("[AMANECER] Comienza el Dia %d en el mundo." % day_count)
+		is_night = (time_of_day >= 20.0 or time_of_day < 6.0)
+
+		_time_emit_accum += delta
+		if _time_emit_accum >= 0.5:
+			_time_emit_accum = 0.0
+			time_changed.emit(time_of_day, is_night, day_count)
+
 		era_elapsed_seconds += delta
 		if era_elapsed_seconds >= era_duration_seconds and current_era_index < ERA_NAMES.size() - 1:
 			advance_era("Paso del tiempo historico")
 
-		# Regeneracion pasiva de mana divino segun Fe y Miedo
 		_mana_regen_accum += delta
 		if _mana_regen_accum >= 2.0:
 			_mana_regen_accum = 0.0
-			var regen := maxi(1, int((fe + miedo * 0.5) / 25.0))
+			var regen := maxi(2, int((fe + miedo * 0.5) / 20.0))
 			if god_mana < max_god_mana:
 				god_mana = mini(max_god_mana, god_mana + regen)
 				stats_changed.emit(fe, miedo, herejia, god_mana)
@@ -65,9 +84,12 @@ func modify_attitudes(fe_delta: int, miedo_delta: int, herejia_delta: int) -> vo
 	stats_changed.emit(fe, miedo, herejia, god_mana)
 
 
-func spend_god_mana(amount: int) -> void:
-	god_mana = maxi(0, god_mana - amount)
+func spend_god_mana(amount: int) -> bool:
+	if god_mana < amount:
+		return false
+	god_mana -= amount
 	stats_changed.emit(fe, miedo, herejia, god_mana)
+	return true
 
 
 func adjust_economy(gold_delta: float) -> void:
@@ -102,6 +124,8 @@ func add_relic(item_name: String, effect: String, creator: String = "Mundo") -> 
 
 func get_summary_dict() -> Dictionary:
 	return {
+		"dia": day_count,
+		"hora": snappedf(time_of_day, 0.1),
 		"era": ERA_NAMES[current_era_index],
 		"regla_global": current_global_rule,
 		"clima": current_weather,

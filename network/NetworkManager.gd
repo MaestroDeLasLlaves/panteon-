@@ -9,7 +9,7 @@ const MAX_PLAYERS: int = 8
 
 var players: Dictionary = {} # peer_id -> {"name": String, "role": int}
 var local_name: String = "Jugador"
-var local_role: int = WorldState.Role.DIOS
+var local_role: int = WorldState.Role.MORTAL
 
 
 func _ready() -> void:
