@@ -42,6 +42,15 @@ var era_duration_seconds: float = 2100.0 # 35 minutos por era
 var current_global_rule: String = "Regla inicial: Explora, recolecta, construye y sobrevive."
 var current_weather: String = "despejado"
 
+# Configuracion del mundo elegido en el Selector
+var world_name: String = "Valhalla Verde"
+var world_seed: int = 20261214
+var world_difficulty: String = "Normal" # Pacifico, Normal, Caos
+var mob_aggro_multiplier: float = 1.0
+var pending_auto_host: bool = false
+var pending_join_ip: String = ""
+var music_volume_db: float = -14.0
+
 var chronicles: Array[String] = []
 var relics: Array[Dictionary] = []
 
@@ -136,6 +145,28 @@ func get_summary_dict() -> Dictionary:
 		"precio_pan": bread_price,
 		"cronicas_recientes": chronicles.slice(max(0, chronicles.size() - 5), chronicles.size()),
 	}
+
+
+func apply_world_preset(w_name: String, w_seed: int, diff: String, start_fe: int, start_herejia: int, start_hour: float, rule: String) -> void:
+	world_name = w_name
+	world_seed = w_seed
+	world_difficulty = diff
+	fe = start_fe
+	miedo = 10
+	herejia = start_herejia
+	time_of_day = start_hour
+	day_count = 1
+	current_era_index = 0
+	era_elapsed_seconds = 0.0
+	current_global_rule = rule
+	chronicles.clear()
+	match diff:
+		"Pacifico":
+			mob_aggro_multiplier = 0.45
+		"Caos":
+			mob_aggro_multiplier = 1.5
+		_:
+			mob_aggro_multiplier = 1.0
 
 
 static func role_to_string(role: int) -> String:

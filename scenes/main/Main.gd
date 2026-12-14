@@ -3,7 +3,6 @@ extends Node2D
 
 const WORLD_MAP_SCRIPT := preload("res://world/WorldMap.gd")
 const GAME_UI_SCRIPT := preload("res://ui/GameUI.gd")
-const MUSIC_PLAIN := preload("res://assets/audio/theme_plain.ogg")
 
 
 func _ready() -> void:
@@ -19,9 +18,17 @@ func _ready() -> void:
 
 	var bgm := AudioStreamPlayer.new()
 	bgm.name = "AmbientMusic"
-	bgm.stream = MUSIC_PLAIN
-	bgm.volume_db = -14.0
+	bgm.stream = load("res://assets/audio/theme_plain.ogg")
+	bgm.volume_db = WorldState.music_volume_db
 	if bgm.stream is AudioStreamOggVorbis:
 		bgm.stream.loop = true
 	add_child(bgm)
 	bgm.play()
+
+	if WorldState.pending_auto_host:
+		WorldState.pending_auto_host = false
+		NetworkManager.host_game(NetworkManager.local_name, NetworkManager.local_role)
+	elif WorldState.pending_join_ip != "":
+		var ip := WorldState.pending_join_ip
+		WorldState.pending_join_ip = ""
+		NetworkManager.join_game(ip, NetworkManager.local_name, NetworkManager.local_role)

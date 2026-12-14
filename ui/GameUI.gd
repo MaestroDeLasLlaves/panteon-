@@ -270,7 +270,7 @@ func _build_ui() -> void:
 	left_vbox.add_child(net_title)
 
 	_name_input = LineEdit.new()
-	_name_input.text = "Alan"
+	_name_input.text = NetworkManager.local_name
 	_name_input.add_theme_font_override("font", FONT_PIXEL)
 	left_vbox.add_child(_name_input)
 
@@ -280,7 +280,7 @@ func _build_ui() -> void:
 	_role_select.add_item("Profeta", WorldState.Role.PROFETA)
 	_role_select.add_item("Gobernante", WorldState.Role.GOBERNANTE)
 	_role_select.add_item("Anomalia", WorldState.Role.ANOMALIA)
-	_role_select.select(1)
+	_role_select.select(NetworkManager.local_role)
 	_role_select.add_theme_font_override("font", FONT_PIXEL)
 	_role_select.item_selected.connect(_on_role_selected)
 	left_vbox.add_child(_role_select)
@@ -315,6 +315,15 @@ func _build_ui() -> void:
 
 	_prayers_box = VBoxContainer.new()
 	left_vbox.add_child(_prayers_box)
+
+	var menu_exit_btn := Button.new()
+	menu_exit_btn.text = "Volver al Menu"
+	_style_button(menu_exit_btn)
+	menu_exit_btn.pressed.connect(func():
+		multiplayer.multiplayer_peer = null
+		get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
+	)
+	left_vbox.add_child(menu_exit_btn)
 
 	# 3. Panel de Crafteo Rapido
 	_craft_panel = PanelContainer.new()

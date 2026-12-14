@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Panteon: Mundo sin Guion"
-run/main_scene="res://scenes/main/Main.tscn"
+run/main_scene="res://scenes/menu/MainMenu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]

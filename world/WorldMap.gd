@@ -35,7 +35,7 @@ func _ready() -> void:
 	AtomicActions.register_world_map(self)
 
 	_noise = FastNoiseLite.new()
-	_noise.seed = 20261214
+	_noise.seed = WorldState.world_seed
 	_noise.frequency = 0.015
 
 	_chunks_container = Node2D.new()

@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		_sprite.modulate = body_color
 
 	var target_player := _find_nearest_mortal()
-	var effective_aggro := aggro_range * (1.45 if WorldState.is_night else 1.0)
+	var effective_aggro := aggro_range * WorldState.mob_aggro_multiplier * (1.45 if WorldState.is_night else 1.0)
 	var move_dir := Vector2.ZERO
 
 	if target_player and target_player.global_position.distance_to(global_position) <= effective_aggro:
