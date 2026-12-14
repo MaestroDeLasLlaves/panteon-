@@ -1,6 +1,10 @@
 extends Node2D
 ## Recurso recolectable o estructura construida (arbol, roca, oro, bayas, altar, fogata, muro, torreta).
 
+const TEX_CRATE := preload("res://assets/sprites/props/crate.png")
+const TEX_BOOK := preload("res://assets/sprites/weapons/book.png")
+const TEX_GRASS := preload("res://assets/sprites/props/grass.png")
+
 var kind: String = "arbol" # arbol, roca, oro, bayas, altar, fogata, muro, torreta
 var max_hp: int = 30
 var hp: int = 30
@@ -185,6 +189,7 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO, 24.0, Color(0.75, 0.45, 1.0, glow))
 			draw_rect(Rect2(Vector2(-14, -14), Vector2(28, 28)), Color("#3c096c"))
 			draw_rect(Rect2(Vector2(-14, -14), Vector2(28, 28)), Color("#e0aaff"), false, 2.5)
+			draw_texture_rect(TEX_BOOK, Rect2(Vector2(-9, -9), Vector2(18, 18)), false)
 		"fogata":
 			var f := 10.0 + sin(_anim_t * 8.0) * 2.5
 			draw_circle(Vector2.ZERO, 88.0, Color(1.0, 0.55, 0.1, 0.08))
@@ -192,8 +197,7 @@ func _draw() -> void:
 			draw_circle(Vector2(0, -2), f, Color("#f77f00"))
 			draw_circle(Vector2(0, -3), f * 0.55, Color("#fcbf49"))
 		"muro":
-			draw_rect(Rect2(Vector2(-18, -14), Vector2(36, 28)), Color("#6c757d"))
-			draw_rect(Rect2(Vector2(-18, -14), Vector2(36, 28)), Color("#212529"), false, 2.5)
+			draw_texture_rect(TEX_CRATE, Rect2(Vector2(-16, -16), Vector2(32, 32)), false)
 		"torreta":
 			draw_circle(Vector2.ZERO, 16.0, Color("#495057"))
 			draw_circle(Vector2.ZERO, 9.0, Color("#ffb703"))

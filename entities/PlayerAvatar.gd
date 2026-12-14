@@ -1,8 +1,17 @@
 extends Node2D
-## Avatar controlable sin limites de mapa: combate, recoleccion, construccion, XP, habilidades y red.
+## Avatar controlable con sprites animados de Ninja Adventure, combate, recoleccion, construccion y red.
 
 signal stats_updated(hp: int, max_hp: int, in_blind_zone: bool, near_station: String, inventory: Array)
 signal resources_updated(res: Dictionary, level: int, xp: int, xp_next: int)
+
+const TEX_NINJA := preload("res://assets/sprites/characters/ninja_blue.png")
+const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue.png")
+const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green.png")
+const TEX_SHADOW := preload("res://assets/sprites/characters/shadow.png")
+const TEX_SWORD := preload("res://assets/sprites/weapons/big_sword.png")
+const TEX_BOOK := preload("res://assets/sprites/weapons/book.png")
+const TEX_AXE := preload("res://assets/sprites/weapons/axe.png")
+const TEX_BONE := preload("res://assets/sprites/weapons/bone.png")
 
 var peer_id: int = 1
 var player_name: String = "Jugador"
@@ -28,12 +37,18 @@ var resources: Dictionary = {
 	"esencia": 0,
 }
 
-var selected_build: String = "fogata" # fogata, muro, torreta
+var selected_build: String = "fogata"
 var inventory: Array[Dictionary] = []
 var in_blind_zone: bool = false
 var near_station: String = ""
 
 var _camera: Camera2D
+var _shadow_sprite: Sprite2D
+var _body_sprite: Sprite2D
+var _weapon_sprite: Sprite2D
+
+var _facing_col: int = 0 # 0=Down, 1=Up, 2=Left, 3=Right
+var _walk_frame: float = 0.0
 var _dash_cooldown: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_dir: Vector2 = Vector2.ZERO
@@ -52,6 +67,27 @@ var _lightning_fx: float = 0.0
 
 func _ready() -> void:
 	_target_remote_pos = position
+
+	_shadow_sprite = Sprite2D.new()
+	_shadow_sprite.texture = TEX_SHADOW
+	_shadow_sprite.scale = Vector2(2.2, 2.2)
+	_shadow_sprite.position = Vector2(0, 12)
+	add_child(_shadow_sprite)
+
+	_body_sprite = Sprite2D.new()
+	_body_sprite.hframes = 4
+	_body_sprite.vframes = 7
+	_body_sprite.scale = Vector2(2.4, 2.4)
+	_body_sprite.position = Vector2(0, -4)
+	add_child(_body_sprite)
+
+	_weapon_sprite = Sprite2D.new()
+	_weapon_sprite.scale = Vector2(2.0, 2.0)
+	_weapon_sprite.position = Vector2(14, 0)
+	add_child(_weapon_sprite)
+
+	_apply_role_visuals()
+
 	if is_local_player:
 		_camera = Camera2D.new()
 		_camera.enabled = true
@@ -59,6 +95,35 @@ func _ready() -> void:
 		_camera.position_smoothing_speed = 9.0
 		add_child(_camera)
 		resources_updated.emit(resources, level, xp, xp_next)
+
+
+func _apply_role_visuals() -> void:
+	if _body_sprite == null:
+		return
+	if role == WorldState.Role.DIOS:
+		_body_sprite.visible = false
+		_weapon_sprite.visible = false
+		_shadow_sprite.modulate = Color(1, 0.85, 0.2, 0.5)
+		return
+
+	_body_sprite.visible = true
+	_weapon_sprite.visible = true
+	_shadow_sprite.modulate = Color.WHITE
+	_body_sprite.modulate = Color.WHITE
+	match role:
+		WorldState.Role.MORTAL:
+			_body_sprite.texture = TEX_NINJA
+			_weapon_sprite.texture = TEX_SWORD
+		WorldState.Role.PROFETA:
+			_body_sprite.texture = TEX_SAMURAI_GREEN
+			_weapon_sprite.texture = TEX_BOOK
+		WorldState.Role.GOBERNANTE:
+			_body_sprite.texture = TEX_SAMURAI_BLUE
+			_weapon_sprite.texture = TEX_AXE
+		WorldState.Role.ANOMALIA:
+			_body_sprite.texture = TEX_SAMURAI_BLUE
+			_body_sprite.modulate = Color("#ff758f")
+			_weapon_sprite.texture = TEX_BONE
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -115,9 +180,10 @@ func _process(delta: float) -> void:
 		_sync_timer += delta
 		if _sync_timer >= 0.05 and multiplayer.has_multiplayer_peer():
 			_sync_timer = 0.0
-			_rpc_sync_transform.rpc(position, hp, in_blind_zone)
+			_rpc_sync_transform.rpc(position, hp, in_blind_zone, _facing_col)
 	else:
-		_is_moving = position.distance_to(_target_remote_pos) > 2.0
+		var diff := _target_remote_pos - position
+		_is_moving = diff.length() > 2.0
 		position = position.lerp(_target_remote_pos, clampf(delta * 15.0, 0.0, 1.0))
 
 	if role != WorldState.Role.DIOS and in_blind_zone and not is_local_player:
@@ -125,7 +191,29 @@ func _process(delta: float) -> void:
 	else:
 		visible = true
 
+	_update_sprite_animation(delta)
 	queue_redraw()
+
+
+func _update_sprite_animation(delta: float) -> void:
+	if _body_sprite == null or role == WorldState.Role.DIOS:
+		return
+
+	if _attack_swing > 0.0:
+		_body_sprite.frame_coords = Vector2i(_facing_col, 4)
+		_weapon_sprite.rotation = _swing_angle + 1.2
+		_weapon_sprite.position = Vector2(cos(_swing_angle), sin(_swing_angle)) * 18.0
+	else:
+		_weapon_sprite.rotation = 0.25 if _facing_col == 3 else -0.25
+		_weapon_sprite.position = Vector2(-14, 0) if _facing_col == 2 else Vector2(14, 0)
+		if _dash_timer > 0.0:
+			_body_sprite.frame_coords = Vector2i(_facing_col, 5)
+		elif _is_moving:
+			_walk_frame = fmod(_walk_frame + delta * 8.0, 4.0)
+			_body_sprite.frame_coords = Vector2i(_facing_col, int(floor(_walk_frame)))
+		else:
+			_walk_frame = 0.0
+			_body_sprite.frame_coords = Vector2i(_facing_col, 0)
 
 
 func _handle_local_movement(delta: float) -> void:
@@ -148,6 +236,12 @@ func _handle_local_movement(delta: float) -> void:
 		_dash_cooldown -= delta
 
 	_is_moving = input_vec != Vector2.ZERO
+	if _is_moving:
+		if abs(input_vec.x) > abs(input_vec.y):
+			_facing_col = 3 if input_vec.x > 0.0 else 2
+		else:
+			_facing_col = 0 if input_vec.y > 0.0 else 1
+
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
 		position += _dash_dir * move_speed * 2.8 * delta
@@ -172,7 +266,6 @@ func perform_attack_or_gather() -> void:
 	if map == null:
 		return
 
-	# 1. Atacar mobs cercanos
 	var mobs_node := map.get_node_or_null("Mobs")
 	if mobs_node:
 		for m in mobs_node.get_children():
@@ -182,7 +275,6 @@ func perform_attack_or_gather() -> void:
 					var kb: Vector2 = (m_node.global_position - global_position).normalized()
 					m_node.take_damage(base_attack, kb, self)
 
-	# 2. Picar recursos en chunks cercanos
 	var chunks_node := map.get_node_or_null("Chunks")
 	if chunks_node:
 		for ch in chunks_node.get_children():
@@ -201,8 +293,9 @@ func interact_nearby() -> void:
 	if chunks_node:
 		for ch in chunks_node.get_children():
 			for child in ch.get_children():
-				if child.has_method("interact") and child.global_position.distance_to(global_position) <= 64.0:
-					if child.interact(self):
+				var res_node := child as Node2D
+				if res_node and res_node.has_method("interact") and res_node.global_position.distance_to(global_position) <= 64.0:
+					if res_node.interact(self):
 						return
 
 
@@ -262,8 +355,9 @@ func cast_divine_bolt(target_pos: Vector2) -> void:
 	var mobs_node := map.get_node_or_null("Mobs")
 	if mobs_node:
 		for m in mobs_node.get_children():
-			if m.global_position.distance_to(target_pos) <= 95.0 and m.has_method("take_damage"):
-				m.take_damage(35, (m.global_position - target_pos).normalized(), self)
+			var m_node := m as Node2D
+			if m_node and m_node.global_position.distance_to(target_pos) <= 95.0 and m_node.has_method("take_damage"):
+				m_node.take_damage(35, (m_node.global_position - target_pos).normalized(), self)
 
 
 func use_role_ability() -> void:
@@ -381,20 +475,19 @@ func add_item(item_name: String, item_effect: String, item_color: String) -> voi
 
 func set_role(new_role: int) -> void:
 	role = new_role
+	_apply_role_visuals()
 	queue_redraw()
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _rpc_sync_transform(new_pos: Vector2, new_hp: int, blind: bool) -> void:
+func _rpc_sync_transform(new_pos: Vector2, new_hp: int, blind: bool, facing: int) -> void:
 	_target_remote_pos = new_pos
 	hp = new_hp
 	in_blind_zone = blind
+	_facing_col = facing
 
 
 func _draw() -> void:
-	var col := _get_role_color()
-	var bob := sin(_anim_t * 10.0) * 2.0 if _is_moving else sin(_anim_t * 2.5) * 1.0
-
 	if _lightning_fx > 0.0:
 		var local_hit := to_local(_lightning_pos)
 		draw_line(local_hit + Vector2(0, -320), local_hit, Color("#e0fbfc"), 4.0)
@@ -404,50 +497,17 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 44.0, _swing_angle - 0.8, _swing_angle + 0.8, 12, Color(1, 1, 1, 0.75), 5.0)
 
 	if role == WorldState.Role.DIOS:
-		draw_circle(Vector2(0, 12), 16.0, Color(0, 0, 0, 0.25))
-		draw_circle(Vector2(0, bob - 6), 24.0, Color(1.0, 0.85, 0.3, 0.2))
-		draw_circle(Vector2(0, bob - 6), 14.0, col)
-		draw_circle(Vector2(0, bob - 6), 6.0, Color.WHITE)
+		var bob := sin(_anim_t * 2.5) * 2.0
+		draw_circle(Vector2(0, bob - 6), 24.0, Color(1.0, 0.85, 0.3, 0.22))
+		draw_circle(Vector2(0, bob - 6), 13.0, Color("#ffd166"))
+		draw_circle(Vector2(0, bob - 6), 5.5, Color.WHITE)
 		for k in range(6):
 			var a := _anim_t * 1.4 + k * TAU / 6.0
 			draw_circle(Vector2(cos(a) * 22.0, bob - 6 + sin(a) * 22.0), 3.0, Color.GOLD)
 	else:
-		draw_circle(Vector2(2, 12), 11.0, Color(0, 0, 0, 0.32))
-		draw_circle(Vector2(0, 2 + bob * 0.5), 11.0, col)
-		draw_circle(Vector2(0, 2 + bob * 0.5), 11.0, Color(0, 0, 0, 0.6), false, 1.5)
-		var head_pos := Vector2(0, -10 + bob)
-		draw_circle(head_pos, 7.5, Color("#f1d2b6"))
-		draw_circle(head_pos, 7.5, Color(0, 0, 0, 0.55), false, 1.2)
-
-		if role == WorldState.Role.GOBERNANTE:
-			draw_rect(Rect2(head_pos + Vector2(-6, -10), Vector2(12, 4)), Color.GOLD)
-		elif role == WorldState.Role.PROFETA:
-			draw_line(Vector2(12, 10), Vector2(12, -16 + bob), Color("#9d4edd"), 2.5)
-			draw_circle(Vector2(12, -17 + bob), 3.5, Color("#e0aaff"))
-		elif role == WorldState.Role.ANOMALIA:
-			draw_line(head_pos + Vector2(-4, -5), head_pos + Vector2(-9, -13), Color("#e63946"), 2.5)
-			draw_line(head_pos + Vector2(4, -5), head_pos + Vector2(9, -13), Color("#e63946"), 2.5)
-		else:
-			draw_line(Vector2(10, 4 + bob), Vector2(17, -9 + bob), Color("#dee2e6"), 2.5)
-
 		var ratio := float(hp) / float(max_hp)
-		draw_rect(Rect2(Vector2(-18, -28 + bob), Vector2(36, 5)), Color(0.1, 0.1, 0.1, 0.85))
-		draw_rect(Rect2(Vector2(-17, -27 + bob), Vector2(34 * ratio, 3)), Color("#38b000"))
+		draw_rect(Rect2(Vector2(-18, -32), Vector2(36, 5)), Color(0.1, 0.1, 0.1, 0.85))
+		draw_rect(Rect2(Vector2(-17, -31), Vector2(34 * ratio, 3)), Color("#38b000"))
 
 	var tag := "%s Nv.%d (%s)" % [player_name, level, WorldState.role_to_string(role)]
-	draw_string(ThemeDB.fallback_font, Vector2(-56, -34 + bob), tag, HORIZONTAL_ALIGNMENT_CENTER, 112, 11, Color("#f8f9fa"))
-
-
-func _get_role_color() -> Color:
-	match role:
-		WorldState.Role.DIOS:
-			return Color("#ffd166")
-		WorldState.Role.MORTAL:
-			return Color("#3a86ff")
-		WorldState.Role.PROFETA:
-			return Color("#8338ec")
-		WorldState.Role.GOBERNANTE:
-			return Color("#fb5607")
-		WorldState.Role.ANOMALIA:
-			return Color("#d90429")
-	return Color.WHITE
+	draw_string(ThemeDB.fallback_font, Vector2(-56, -38), tag, HORIZONTAL_ALIGNMENT_CENTER, 112, 11, Color("#f8f9fa"))
