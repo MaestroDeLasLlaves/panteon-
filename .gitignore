@@ -1,0 +1,20 @@
+# Godot 4+ ignores
+.godot/
+*.tmp
+*.bak
+
+# Mono / C# (if ever used)
+.mono/
+data_*/
+
+# Builds / Exports
+export/
+builds/
+*.exe
+*.pck
+*.zip
+
+# Local Secrets (NUNCA subir API Keys a Git)
+secrets.cfg
+.env
+*.key
