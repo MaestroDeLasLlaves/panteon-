@@ -1,11 +1,14 @@
 extends Node2D
-## Recurso recolectable o estructura construida (arbol, roca, oro, bayas, altar, fogata, muro, torreta).
+## Recurso recolectable o estructura construida usando sprites pixel-art de Ninja Adventure.
 
+const TEX_VILLAGE := preload("res://assets/sprites/tilesets/tileset_village_abandoned.png")
+const TEX_ANIM := preload("res://assets/sprites/tilesets/tileset_animated.png")
 const TEX_CRATE := preload("res://assets/sprites/props/crate.png")
+const TEX_POT := preload("res://assets/sprites/props/pot.png")
 const TEX_BOOK := preload("res://assets/sprites/weapons/book.png")
 const TEX_GRASS := preload("res://assets/sprites/props/grass.png")
 
-var kind: String = "arbol" # arbol, roca, oro, bayas, altar, fogata, muro, torreta
+var kind: String = "arbol"
 var max_hp: int = 30
 var hp: int = 30
 var yield_type: String = "madera"
@@ -88,9 +91,10 @@ func _heal_nearby_players() -> void:
 	if players_node == null:
 		return
 	for p in players_node.get_children():
-		if p.get("role") != WorldState.Role.DIOS and p.global_position.distance_to(global_position) < 95.0:
-			if p.has_method("apply_heal"):
-				p.apply_heal(4)
+		var p_node := p as Node2D
+		if p_node and p_node.get("role") != WorldState.Role.DIOS and p_node.global_position.distance_to(global_position) < 95.0:
+			if p_node.has_method("apply_heal"):
+				p_node.apply_heal(4)
 
 
 func _try_turret_shot() -> void:
@@ -162,48 +166,40 @@ func _get_world_map() -> Node:
 
 
 func _draw() -> void:
-	var flash := _hit_flash > 0.0
+	var tint := Color(2.0, 2.0, 2.0) if _hit_flash > 0.0 else Color.WHITE
 	match kind:
 		"arbol":
-			draw_circle(Vector2(5, 8), 20.0, Color(0, 0, 0, 0.25))
-			draw_rect(Rect2(Vector2(-4, 0), Vector2(8, 15)), Color("#4a2e1b"))
-			draw_circle(Vector2(0, -6), 20.0, Color.WHITE if flash else Color("#1f4e25"))
-			draw_circle(Vector2(-5, -11), 14.0, Color("#2d6a33"))
+			draw_circle(Vector2(2, 16), 20.0, Color(0, 0, 0, 0.25))
+			draw_texture_rect_region(TEX_VILLAGE, Rect2(Vector2(-38, -44), Vector2(76, 58)), Rect2(0, 96, 64, 48), tint)
 		"roca":
-			draw_circle(Vector2(3, 4), 14.0, Color(0, 0, 0, 0.28))
-			draw_circle(Vector2.ZERO, 14.0, Color.WHITE if flash else Color("#6c757d"))
-			draw_circle(Vector2(-4, -3), 8.0, Color("#adb5bd"))
+			draw_circle(Vector2(2, 10), 15.0, Color(0, 0, 0, 0.28))
+			draw_texture_rect_region(TEX_VILLAGE, Rect2(Vector2(-20, -20), Vector2(40, 40)), Rect2(64, 96, 32, 32), tint)
 		"oro":
-			draw_circle(Vector2(3, 4), 15.0, Color(0, 0, 0, 0.3))
-			draw_circle(Vector2.ZERO, 15.0, Color.WHITE if flash else Color("#495057"))
-			draw_circle(Vector2(-4, -3), 5.0, Color("#ffd166"))
-			draw_circle(Vector2(5, 2), 4.0, Color("#ffb703"))
+			draw_circle(Vector2(2, 10), 15.0, Color(0, 0, 0, 0.28))
+			draw_texture_rect_region(TEX_VILLAGE, Rect2(Vector2(-20, -20), Vector2(40, 40)), Rect2(64, 96, 32, 32), Color(1.15, 0.98, 0.5) if _hit_flash <= 0.0 else tint)
+			draw_rect(Rect2(Vector2(-6, -4), Vector2(5, 5)), Color("#ffd166"))
+			draw_rect(Rect2(Vector2(4, 2), Vector2(4, 4)), Color("#ffb703"))
 		"bayas":
-			draw_circle(Vector2(2, 4), 11.0, Color(0, 0, 0, 0.22))
-			draw_circle(Vector2.ZERO, 11.0, Color.WHITE if flash else Color("#2b9348"))
-			draw_circle(Vector2(-4, -2), 2.5, Color("#d90429"))
-			draw_circle(Vector2(3, -4), 2.5, Color("#d90429"))
-			draw_circle(Vector2(2, 3), 2.5, Color("#d90429"))
+			draw_texture_rect(TEX_GRASS, Rect2(Vector2(-14, -14), Vector2(28, 28)), false, tint)
+			draw_rect(Rect2(Vector2(-5, -4), Vector2(4, 4)), Color("#d90429"))
+			draw_rect(Rect2(Vector2(3, -6), Vector2(4, 4)), Color("#d90429"))
+			draw_rect(Rect2(Vector2(1, 2), Vector2(4, 4)), Color("#d90429"))
 		"altar":
 			var glow := 0.35 + sin(_anim_t * 3.5) * 0.15
 			draw_circle(Vector2.ZERO, 24.0, Color(0.75, 0.45, 1.0, glow))
-			draw_rect(Rect2(Vector2(-14, -14), Vector2(28, 28)), Color("#3c096c"))
-			draw_rect(Rect2(Vector2(-14, -14), Vector2(28, 28)), Color("#e0aaff"), false, 2.5)
-			draw_texture_rect(TEX_BOOK, Rect2(Vector2(-9, -9), Vector2(18, 18)), false)
+			draw_texture_rect(TEX_POT, Rect2(Vector2(-14, -14), Vector2(28, 28)), false, Color("#c77dff"))
+			draw_texture_rect(TEX_BOOK, Rect2(Vector2(-9, -12), Vector2(18, 18)), false)
 		"fogata":
-			var f := 10.0 + sin(_anim_t * 8.0) * 2.5
+			var frame_x := int(fmod(_anim_t * 8.0, 4.0)) * 16
 			draw_circle(Vector2.ZERO, 88.0, Color(1.0, 0.55, 0.1, 0.08))
-			draw_circle(Vector2.ZERO, 12.0, Color("#5c3a21"))
-			draw_circle(Vector2(0, -2), f, Color("#f77f00"))
-			draw_circle(Vector2(0, -3), f * 0.55, Color("#fcbf49"))
+			draw_texture_rect_region(TEX_ANIM, Rect2(Vector2(-16, -16), Vector2(32, 32)), Rect2(frame_x, 0, 16, 16))
 		"muro":
 			draw_texture_rect(TEX_CRATE, Rect2(Vector2(-16, -16), Vector2(32, 32)), false)
 		"torreta":
-			draw_circle(Vector2.ZERO, 16.0, Color("#495057"))
-			draw_circle(Vector2.ZERO, 9.0, Color("#ffb703"))
-			draw_circle(Vector2.ZERO, 16.0, Color("#adb5bd"), false, 2.0)
+			draw_texture_rect(TEX_CRATE, Rect2(Vector2(-14, -14), Vector2(28, 28)), false, Color("#adb5bd"))
+			draw_circle(Vector2(0, -4), 6.0, Color("#ffb703"))
 
 	if hp < max_hp:
 		var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
-		draw_rect(Rect2(Vector2(-14, -24), Vector2(28, 4)), Color(0, 0, 0, 0.7))
-		draw_rect(Rect2(Vector2(-14, -24), Vector2(28 * ratio, 4)), Color("#ffd166"))
+		draw_rect(Rect2(Vector2(-14, -26), Vector2(28, 4)), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(Vector2(-14, -26), Vector2(28 * ratio, 4)), Color("#ffd166"))
