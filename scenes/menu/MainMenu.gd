@@ -190,10 +190,14 @@ func _build_main_page() -> void:
 	_main_page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main_page)
 
-	# Titulo epico superior
+	# Titulo epico superior (centrado y responsivo)
 	var title_box := PanelContainer.new()
-	title_box.position = Vector2(290, 28)
-	title_box.size = Vector2(700, 114)
+	title_box.anchor_left = 0.5
+	title_box.anchor_right = 0.5
+	title_box.offset_left = -350
+	title_box.offset_top = 28
+	title_box.offset_right = 350
+	title_box.offset_bottom = 142
 	title_box.add_theme_stylebox_override("panel", _make_card_box(Color(0.08, 0.10, 0.14, 0.92), Color("#c2934e"), 20, 14, 6))
 	_main_page.add_child(title_box)
 
@@ -214,10 +218,16 @@ func _build_main_page() -> void:
 	_style_lbl(sub_lbl, 13, Color("#b8c4d9"))
 	tv.add_child(sub_lbl)
 
-	# Panel Central: Perfil + Acciones principales
+	# Panel Central: Perfil + Acciones principales (centrado)
 	var center_hbox := HBoxContainer.new()
-	center_hbox.position = Vector2(220, 166)
-	center_hbox.size = Vector2(840, 368)
+	center_hbox.anchor_left = 0.5
+	center_hbox.anchor_right = 0.5
+	center_hbox.anchor_top = 0.5
+	center_hbox.anchor_bottom = 0.5
+	center_hbox.offset_left = -420
+	center_hbox.offset_top = -170
+	center_hbox.offset_right = 420
+	center_hbox.offset_bottom = 198
 	center_hbox.add_theme_constant_override("separation", 20)
 	_main_page.add_child(center_hbox)
 
@@ -328,6 +338,33 @@ func _build_main_page() -> void:
 	_style_btn(quit_btn, 13, Color("#a15966"), Color("#2c1d22"))
 	quit_btn.pressed.connect(func(): get_tree().quit())
 	av.add_child(quit_btn)
+
+	# Pie de pagina con estado de version e IA
+	var footer := PanelContainer.new()
+	footer.anchor_left = 0.0
+	footer.anchor_right = 1.0
+	footer.anchor_top = 1.0
+	footer.anchor_bottom = 1.0
+	footer.offset_left = 18
+	footer.offset_top = -44
+	footer.offset_right = -18
+	footer.offset_bottom = -10
+	footer.add_theme_stylebox_override("panel", _make_card_box(Color(0.06, 0.08, 0.12, 0.85), Color("#4b5870"), 14, 6, 4))
+	_main_page.add_child(footer)
+
+	var fh := HBoxContainer.new()
+	footer.add_child(fh)
+
+	var ver_lbl := Label.new()
+	ver_lbl.text = "PANTEON v0.2  •  Mundo Infinito HD + Multijugador"
+	ver_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_lbl(ver_lbl, 11, Color("#8d99ae"))
+	fh.add_child(ver_lbl)
+
+	var ai_badge := Label.new()
+	ai_badge.text = "Gemini IA: Activa" if GeminiClient.has_valid_key() else "Gemini IA: Simulacion (configura en Ajustes)"
+	_style_lbl(ai_badge, 11, Color("#95d5b2") if GeminiClient.has_valid_key() else Color("#ffd166"))
+	fh.add_child(ai_badge)
 
 
 func _build_worlds_page() -> void:
