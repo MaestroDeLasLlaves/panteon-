@@ -59,6 +59,11 @@ func _ready() -> void:
 	_model_root = QUAT.spawn_character(model_id, genetics)
 	add_child(_model_root)
 	_anim_player = QUAT.find_animation_player(_model_root)
+	var npc_wpn := "sword" if profession == "Guardia" else ("spear" if profession == "Cazador" else ("book" if profession in ["Erudito", "Monje"] else ("axe" if profession == "Herrero" else "")))
+	if npc_wpn != "":
+		QUAT.attach_equipment(_model_root, model_id, npc_wpn, profession == "Guardia")
+	else:
+		QUAT.hide_builtin_weapons(_model_root)
 
 	_halo_mesh = TOON_3D._add_part(self, TOON_3D._cyl_mesh(0.22, 0.22, 0.05, 12), TOON_3D.mat("villager_halo", Color("#ffd166"), 0.2, 1.5), Vector3(0, 1.62, 0), Vector3.ZERO, false)
 	_halo_mesh.visible = false
@@ -90,21 +95,23 @@ func _process(delta: float) -> void:
 	var water_factor := 0.62 if _water_depth >= 3 else (0.74 if _water_depth == 2 else (0.85 if _water_depth == 1 else 1.0))
 	var is_moving := false
 
+	var actual_spd := 0.0
 	if _wait_timer > 0.0:
 		_wait_timer -= delta
 	else:
-		var current_speed := move_speed * (1.8 if state == State.HUYENDO else 1.0) * water_factor
+		var current_speed := move_speed * (1.85 if state == State.HUYENDO else 1.0) * water_factor
 		var dir := _target_pos - position
 		dir.y = 0.0
 		if dir.length() < 0.35:
 			_wait_timer = randf_range(0.6, 2.0)
 			_pick_new_target()
 		else:
-			is_moving = true
 			var n := dir.normalized()
 			_desired_yaw = atan2(n.x, n.z)
 			var step := n * current_speed * delta
 			var moved := WATER_FX.move_with_world_collision(self, step, 0.28, false)
+			actual_spd = Vector2(moved.x, moved.z).length() / maxf(delta, 0.001)
+			is_moving = actual_spd > 0.20
 			if moved.length() < step.length() * 0.25:
 				_pick_new_target()
 
@@ -117,10 +124,10 @@ func _process(delta: float) -> void:
 
 	if _anim_player:
 		if is_moving:
-			if state == State.HUYENDO:
-				QUAT.play_anim(_anim_player, ["Run", "Walk"], 1.15, true)
+			if state == State.HUYENDO or actual_spd > 2.6:
+				QUAT.play_anim(_anim_player, ["Run", "Walk"], clampf(actual_spd / 4.2, 0.65, 1.5), true)
 			else:
-				QUAT.play_anim(_anim_player, ["Walk", "Run"], 1.0, true)
+				QUAT.play_anim(_anim_player, ["Walk", "Run"], clampf(actual_spd / 2.2, 0.55, 1.4), true)
 		else:
 			if state == State.REZANDO:
 				QUAT.play_anim(_anim_player, ["Wave", "Idle", "Idle_Neutral"], 0.8, true)

@@ -27,6 +27,7 @@ var _stream_tiles: Dictionary = {}
 var _bridge_tiles: Dictionary = {}
 var _occupied_cells: Dictionary = {}
 var _cliff_wall_cells: Dictionary = {}
+var _height_grid: PackedFloat32Array = PackedFloat32Array()
 
 
 static func elevation_to_y(elev: int, is_ravine: bool = false) -> float:
@@ -169,13 +170,13 @@ func _biome_top_color(tb: String, elev: int, wx: int, wy: int, is_rav: bool, is_
 	if is_rav:
 		return Color("#222630")
 	if is_road:
-		return Color("#a27d53")
+		return Color("#a8865c")
 	if is_stream or elev == 0:
 		return Color("#1d3f54")
 	if elev == 1:
-		return Color("#786348")
+		return Color("#8b7250")
 	if is_beach:
-		return Color("#c49e5c")
+		return Color("#cda766")
 
 	var patch := sin(float(wx) * 0.42 + cos(float(wy) * 0.37)) * 0.025
 	match tb:
@@ -217,6 +218,106 @@ func _add_quad(st: SurfaceTool, v0: Vector3, v1: Vector3, v2: Vector3, v3: Vecto
 	st.add_vertex(v3)
 
 
+func _add_smooth_quad(
+	st: SurfaceTool,
+	v0: Vector3, v1: Vector3, v2: Vector3, v3: Vector3,
+	n0: Vector3, n1: Vector3, n2: Vector3, n3: Vector3,
+	c0: Color, c1: Color, c2: Color, c3: Color,
+	flip_diag: bool
+) -> void:
+	if not flip_diag:
+		st.set_color(c0)
+		st.set_normal(n0)
+		st.add_vertex(v0)
+		st.set_color(c1)
+		st.set_normal(n1)
+		st.add_vertex(v1)
+		st.set_color(c2)
+		st.set_normal(n2)
+		st.add_vertex(v2)
+
+		st.set_color(c0)
+		st.set_normal(n0)
+		st.add_vertex(v0)
+		st.set_color(c2)
+		st.set_normal(n2)
+		st.add_vertex(v2)
+		st.set_color(c3)
+		st.set_normal(n3)
+		st.add_vertex(v3)
+	else:
+		st.set_color(c1)
+		st.set_normal(n1)
+		st.add_vertex(v1)
+		st.set_color(c2)
+		st.set_normal(n2)
+		st.add_vertex(v2)
+		st.set_color(c3)
+		st.set_normal(n3)
+		st.add_vertex(v3)
+
+		st.set_color(c1)
+		st.set_normal(n1)
+		st.add_vertex(v1)
+		st.set_color(c3)
+		st.set_normal(n3)
+		st.add_vertex(v3)
+		st.set_color(c0)
+		st.set_normal(n0)
+		st.add_vertex(v0)
+
+
+func _is_village_road_world(wx: int, wy: int) -> bool:
+	if wx < 1 or wx > 14 or wy < 1 or wy > 14:
+		return false
+	var dx := float(wx) + 0.5 - 8.0
+	var dz := float(wy) + 0.5 - 8.0
+	if sqrt(dx * dx + dz * dz) <= 2.35:
+		return true
+	var h_bend := sin(float(wx) * 0.45) * 0.35
+	var v_bend := sin(float(wy) * 0.45) * 0.35
+	var on_h := absf(dz - h_bend) <= 1.05 and wx >= 3 and wx <= 13
+	var on_v := absf(dx - v_bend) <= 1.05 and wy >= 3 and wy <= 13
+	return on_h or on_v
+
+
+func _is_valid_ravine(wx: int, wy: int, elev: int, noise: FastNoiseLite) -> bool:
+	if elev < 2 or (wx >= 0 and wx < GRID_DIM and wy >= 0 and wy < GRID_DIM):
+		return false
+	if elev >= 3 and _is_highland_stream(wx, wy, noise):
+		return false
+	if not _is_ravine(wx, wy, noise):
+		return false
+	return (
+		sample_elevation(wx, wy - 1, noise) >= 2 and
+		sample_elevation(wx, wy + 1, noise) >= 2 and
+		sample_elevation(wx + 1, wy, noise) >= 2 and
+		sample_elevation(wx - 1, wy, noise) >= 2
+	)
+
+
+func _sample_cell_y_and_color(wx: int, wy: int, noise: FastNoiseLite, out_data: Dictionary) -> void:
+	var in_village := (wx >= 0 and wx < GRID_DIM and wy >= 0 and wy < GRID_DIM)
+	var elev := sample_elevation(wx, wy, noise)
+	var is_hi_stream := elev >= 3 and _is_highland_stream(wx, wy, noise)
+	var is_rav := _is_valid_ravine(wx, wy, elev, noise)
+	var tb := sample_tile_biome(wx, wy, noise)
+	var is_beach := (elev == 2) and _is_beach_tile(wx, wy, noise)
+	var is_road := _is_village_road_world(wx, wy)
+	var base_y := elevation_to_y(elev, is_rav)
+	var final_y := base_y
+	if not in_village and elev >= 2 and not is_rav and not is_hi_stream:
+		var wave := sin(float(wx) * 0.27 + 0.4) * cos(float(wy) * 0.23 - 0.3) * 0.09
+		var detail := noise.get_noise_2d(float(wx) * 2.1, float(wy) * 2.1) * 0.14
+		final_y = base_y + wave + detail
+	out_data["elev"] = elev
+	out_data["is_rav"] = is_rav
+	out_data["is_hi_stream"] = is_hi_stream
+	out_data["tb"] = tb
+	out_data["y"] = final_y
+	out_data["col"] = _biome_top_color(tb, elev, wx, wy, is_rav, is_beach, is_hi_stream, is_road)
+
+
 func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node3D, mob_script: Script) -> void:
 	chunk_coord = coord
 	position = Vector3(float(coord.x * CHUNK_SIZE), 0.0, float(coord.y * CHUNK_SIZE))
@@ -247,6 +348,78 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node3D, mob
 	rng.seed = hash(Vector2i(coord.x * 73856093, coord.y * 19349663))
 	biome = sample_tile_biome(coord.x * GRID_DIM + 8, coord.y * GRID_DIM + 8, noise)
 
+	# 1) Muestreo extendido [-2..18] para alturas e ilumincacion sin costuras entre chunks
+	var cell_stride: int = 21 # cubre -2..18 (GRID_DIM + 5)
+	var raw_y: PackedFloat32Array = PackedFloat32Array()
+	raw_y.resize(cell_stride * cell_stride)
+	var raw_col: Array[Color] = []
+	raw_col.resize(cell_stride * cell_stride)
+	var raw_elev: PackedInt32Array = PackedInt32Array()
+	raw_elev.resize(cell_stride * cell_stride)
+	var raw_rav: PackedByteArray = PackedByteArray()
+	raw_rav.resize(cell_stride * cell_stride)
+	var raw_stream: PackedByteArray = PackedByteArray()
+	raw_stream.resize(cell_stride * cell_stride)
+	var raw_tb: Array[String] = []
+	raw_tb.resize(cell_stride * cell_stride)
+
+	var cell_tmp: Dictionary = {}
+	for oy in range(cell_stride):
+		var wy_s: int = coord.y * GRID_DIM + (oy - 2)
+		for ox in range(cell_stride):
+			var wx_s: int = coord.x * GRID_DIM + (ox - 2)
+			_sample_cell_y_and_color(wx_s, wy_s, noise, cell_tmp)
+			var idx_r: int = oy * cell_stride + ox
+			raw_y[idx_r] = float(cell_tmp["y"])
+			raw_col[idx_r] = cell_tmp["col"] as Color
+			raw_elev[idx_r] = int(cell_tmp["elev"])
+			raw_rav[idx_r] = 1 if bool(cell_tmp["is_rav"]) else 0
+			raw_stream[idx_r] = 1 if bool(cell_tmp["is_hi_stream"]) else 0
+			raw_tb[idx_r] = str(cell_tmp["tb"])
+
+	# 2) Esquinas suavizadas [-1..17] (19x19) para poder sacar normales en [0..16]
+	var c_ext: int = 19
+	var ext_h: PackedFloat32Array = PackedFloat32Array()
+	ext_h.resize(c_ext * c_ext)
+	var ext_c: Array[Color] = []
+	ext_c.resize(c_ext * c_ext)
+
+	for cy in range(c_ext):
+		var ly_base: int = cy + 1 # corner -1 usa raw (-2, -1) -> ox = cx + 1 y cx + 2
+		for cx in range(c_ext):
+			var lx_base: int = cx + 1
+			var i00: int = ly_base * cell_stride + lx_base
+			var i10: int = ly_base * cell_stride + (lx_base + 1)
+			var i01: int = (ly_base + 1) * cell_stride + lx_base
+			var i11: int = (ly_base + 1) * cell_stride + (lx_base + 1)
+			var h_avg: float = (raw_y[i00] + raw_y[i10] + raw_y[i01] + raw_y[i11]) * 0.25
+			var c_avg: Color = (raw_col[i00] + raw_col[i10] + raw_col[i01] + raw_col[i11]) * 0.25
+			var idx_c: int = cy * c_ext + cx
+			ext_h[idx_c] = h_avg
+			ext_c[idx_c] = c_avg
+
+	# Guardar rejilla 17x17 exacta del chunk para get_ground_y_at()
+	var g_dim: int = GRID_DIM + 1
+	_height_grid.resize(g_dim * g_dim)
+	var corner_normals: Array[Vector3] = []
+	corner_normals.resize(g_dim * g_dim)
+	var corner_colors: Array[Color] = []
+	corner_colors.resize(g_dim * g_dim)
+
+	for gy in range(g_dim):
+		var ey: int = gy + 1
+		for gx in range(g_dim):
+			var ex: int = gx + 1
+			var gi: int = gy * g_dim + gx
+			var ei: int = ey * c_ext + ex
+			_height_grid[gi] = ext_h[ei]
+			corner_colors[gi] = ext_c[ei]
+			var h_l: float = ext_h[ey * c_ext + (ex - 1)]
+			var h_r: float = ext_h[ey * c_ext + (ex + 1)]
+			var h_u: float = ext_h[(ey - 1) * c_ext + ex]
+			var h_d: float = ext_h[(ey + 1) * c_ext + ex]
+			corner_normals[gi] = Vector3(h_l - h_r, 2.0, h_u - h_d).normalized()
+
 	var st_terrain := SurfaceTool.new()
 	st_terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -260,71 +433,74 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node3D, mob
 		for ly in range(GRID_DIM):
 			var wx := coord.x * GRID_DIM + lx
 			var wy := coord.y * GRID_DIM + ly
-			var elev := sample_elevation(wx, wy, noise)
-			var e_n := sample_elevation(wx, wy - 1, noise)
-			var e_e := sample_elevation(wx + 1, wy, noise)
-			var e_s := sample_elevation(wx, wy + 1, noise)
-			var e_w := sample_elevation(wx - 1, wy, noise)
+			var r_idx: int = (ly + 2) * cell_stride + (lx + 2)
+			var elev: int = raw_elev[r_idx]
+			var e_n: int = raw_elev[(ly + 1) * cell_stride + (lx + 2)]
+			var e_e: int = raw_elev[(ly + 2) * cell_stride + (lx + 3)]
+			var e_s: int = raw_elev[(ly + 3) * cell_stride + (lx + 2)]
+			var e_w: int = raw_elev[(ly + 2) * cell_stride + (lx + 1)]
 
-			var tb := sample_tile_biome(wx, wy, noise)
+			var tb: String = raw_tb[r_idx]
 			var cell := Vector2i(lx, ly)
 			_tile_biomes[cell] = tb
 			_elev_map[cell] = elev
 
-			var is_hi_stream := elev >= 3 and _is_highland_stream(wx, wy, noise)
-			var is_rav := elev >= 2 and _is_ravine(wx, wy, noise) and coord != Vector2i.ZERO and e_n >= 2 and e_s >= 2 and e_e >= 2 and e_w >= 2 and not is_hi_stream
+			var is_hi_stream: bool = raw_stream[r_idx] == 1
+			var is_rav: bool = raw_rav[r_idx] == 1
 			if is_rav:
 				_ravine_tiles[cell] = true
 			if is_hi_stream:
 				_stream_tiles[cell] = true
 				_water_tiles[cell] = 2
 
-			var is_road := (coord == Vector2i.ZERO) and (
-				((ly == 7 or ly == 8) and lx >= 4 and lx <= 12) or
-				((lx == 7 or lx == 8) and ly >= 4 and ly <= 12)
-			)
+			var g00: int = ly * g_dim + lx
+			var g10: int = ly * g_dim + (lx + 1)
+			var g11: int = (ly + 1) * g_dim + (lx + 1)
+			var g01: int = (ly + 1) * g_dim + lx
 
-			var y_c := elevation_to_y(elev, is_rav)
-			var y_n := elevation_to_y(e_n, e_n >= 2 and _is_ravine(wx, wy - 1, noise))
-			var y_s := elevation_to_y(e_s, e_s >= 2 and _is_ravine(wx, wy + 1, noise))
-			var y_e := elevation_to_y(e_e, e_e >= 2 and _is_ravine(wx + 1, wy, noise))
-			var y_w := elevation_to_y(e_w, e_w >= 2 and _is_ravine(wx - 1, wy, noise))
+			var y00: float = _height_grid[g00]
+			var y10: float = _height_grid[g10]
+			var y11: float = _height_grid[g11]
+			var y01: float = _height_grid[g01]
+			var y_c: float = (y00 + y10 + y11 + y01) * 0.25
+
+			var ey_s: int = mini(ly + 1, GRID_DIM)
+			var ey_n: int = maxi(ly - 1, 0)
+			var y_s: float = (_height_grid[ey_s * g_dim + lx] + _height_grid[ey_s * g_dim + (lx + 1)]) * 0.5
+			var y_n: float = (_height_grid[ey_n * g_dim + lx] + _height_grid[ey_n * g_dim + (lx + 1)]) * 0.5
 
 			var is_beach := (elev == 2) and _is_beach_tile(wx, wy, noise)
-			var top_col := _biome_top_color(tb, elev, wx, wy, is_rav, is_beach, is_hi_stream, is_road)
 
 			var x0 := float(lx)
 			var x1 := float(lx + 1)
 			var z0 := float(ly)
 			var z1 := float(ly + 1)
 
-			# Superficie superior del tile (winding CW visto desde +Y -> normal +Y en Godot)
-			_add_quad(
+			# Terreno low-poly continuo sin escalones cuadrados y con normales compartidas
+			_add_smooth_quad(
 				st_terrain,
-				Vector3(x0, y_c, z0),
-				Vector3(x1, y_c, z0),
-				Vector3(x1, y_c, z1),
-				Vector3(x0, y_c, z1),
-				Vector3.UP,
-				top_col
+				Vector3(x0, y00, z0),
+				Vector3(x1, y10, z0),
+				Vector3(x1, y11, z1),
+				Vector3(x0, y01, z1),
+				corner_normals[g00],
+				corner_normals[g10],
+				corner_normals[g11],
+				corner_normals[g01],
+				corner_colors[g00],
+				corner_colors[g10],
+				corner_colors[g11],
+				corner_colors[g01],
+				((lx + ly) % 2) == 1
 			)
 
-			# Paredes verticales donde baja el terreno hacia un vecino
-			var wall_col := _cliff_wall_color(tb, elev)
-			if y_c > y_n + 0.01:
-				_add_quad(st_terrain, Vector3(x1, y_c, z0), Vector3(x0, y_c, z0), Vector3(x0, y_n, z0), Vector3(x1, y_n, z0), Vector3(0, 0, -1), wall_col * 0.88)
-			if y_c > y_s + 0.01:
-				_add_quad(st_terrain, Vector3(x0, y_c, z1), Vector3(x1, y_c, z1), Vector3(x1, y_s, z1), Vector3(x0, y_s, z1), Vector3(0, 0, 1), wall_col)
-			if y_c > y_e + 0.01:
-				_add_quad(st_terrain, Vector3(x1, y_c, z1), Vector3(x1, y_c, z0), Vector3(x1, y_e, z0), Vector3(x1, y_e, z1), Vector3(1, 0, 0), wall_col * 0.92)
-			if y_c > y_w + 0.01:
-				_add_quad(st_terrain, Vector3(x0, y_c, z0), Vector3(x0, y_c, z1), Vector3(x0, y_w, z1), Vector3(x0, y_w, z0), Vector3(-1, 0, 0), wall_col * 0.84)
-
-			# Agua 3D (rio profundo, orilla o arroyo en meseta)
-			if elev == 0 or elev == 1:
-				_water_tiles[cell] = 3 if elev == 0 else 1
-				var depth_f := 1.0 if elev == 0 else 0.25
-				var wy_surf := -0.18
+			# Agua 3D continua bajo rios, orillas inclinadas y arroyos en altura
+			var wy_surf := -0.18
+			var min_corner_y := minf(minf(y00, y10), minf(y11, y01))
+			if elev <= 1 or (not is_rav and min_corner_y < wy_surf - 0.01):
+				if elev <= 1 or y_c < wy_surf:
+					_water_tiles[cell] = 3 if elev == 0 else 1
+				var depth_f := 1.0 if elev == 0 else (0.38 if elev == 1 else 0.14)
 				_add_quad(
 					st_water,
 					Vector3(x0, wy_surf, z0),
@@ -336,13 +512,12 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node3D, mob
 				)
 				has_water_quads = true
 			elif is_hi_stream:
-				var wy_hi := y_c + 0.06
 				_add_quad(
 					st_water,
-					Vector3(x0, wy_hi, z0),
-					Vector3(x1, wy_hi, z0),
-					Vector3(x1, wy_hi, z1),
-					Vector3(x0, wy_hi, z1),
+					Vector3(x0, y00 + 0.04, z0),
+					Vector3(x1, y10 + 0.04, z0),
+					Vector3(x1, y11 + 0.04, z1),
+					Vector3(x0, y01 + 0.04, z1),
 					Vector3.UP,
 					Color(0.35, 0.0, 0.0, 1.0)
 				)
@@ -392,12 +567,12 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node3D, mob
 					flw.position = Vector3(x0 + 0.5, y_c, z0 + 0.5)
 					_props_root.add_child(flw)
 
-			# Cascadas y accesos escalables en paredes sur de mesetas
+			# Cascadas y accesos escalables en taludes sur de mesetas
 			if elev >= 3 and elev > e_s and ly < GRID_DIM - 1:
-				_place_cliff_features(wx, wy, lx, ly + 1, elev, e_s, y_s, y_c - y_s, tb, is_hi_stream, noise)
+				_place_cliff_features(wx, wy, lx, ly + 1, elev, e_s, y_s, maxf(0.45, y_c - y_s), tb, is_hi_stream, noise)
 				_occupied_cells[cell] = true
 			if ly == 0 and e_n >= 3 and e_n > elev:
-				_place_cliff_features(wx, wy - 1, lx, 0, e_n, elev, y_c, y_n - y_c, sample_tile_biome(wx, wy - 1, noise), _is_highland_stream(wx, wy - 1, noise), noise)
+				_place_cliff_features(wx, wy - 1, lx, 0, e_n, elev, y_c, maxf(0.45, y_n - y_c), sample_tile_biome(wx, wy - 1, noise), _is_highland_stream(wx, wy - 1, noise), noise)
 
 			# Socavones y ruinas 3D
 			if coord != Vector2i.ZERO and not placed_sinkhole and _can_place_sinkhole(wx, wy, lx, ly, elev, noise):
@@ -655,6 +830,17 @@ func get_ground_y_at(local_pos: Vector3) -> float:
 	var cell := Vector2i(lx, ly)
 	if _bridge_tiles.has(cell):
 		return 0.14
+	var g_dim: int = GRID_DIM + 1
+	if _height_grid.size() == g_dim * g_dim:
+		var tx: float = clampf(local_pos.x - float(lx), 0.0, 1.0)
+		var tz: float = clampf(local_pos.z - float(ly), 0.0, 1.0)
+		var y00: float = _height_grid[ly * g_dim + lx]
+		var y10: float = _height_grid[ly * g_dim + (lx + 1)]
+		var y01: float = _height_grid[(ly + 1) * g_dim + lx]
+		var y11: float = _height_grid[(ly + 1) * g_dim + (lx + 1)]
+		var top_y: float = lerpf(y00, y10, tx)
+		var bot_y: float = lerpf(y01, y11, tx)
+		return lerpf(top_y, bot_y, tz)
 	var elev := int(_elev_map.get(cell, 2))
 	var is_rav := _ravine_tiles.has(cell)
 	return elevation_to_y(elev, is_rav)
@@ -687,7 +873,7 @@ func _spawn_resources(rng: RandomNumberGenerator) -> void:
 			continue
 
 		var elev := int(_elev_map.get(cell, 2))
-		var y_base := elevation_to_y(elev, _ravine_tiles.has(cell))
+		var y_base := get_ground_y_at(Vector3(float(lx) + 0.5, 0.0, float(ly) + 0.5))
 		var tb: String = str(_tile_biomes.get(cell, biome))
 		var pos3 := Vector3(float(lx) + 0.5, y_base, float(ly) + 0.5)
 		var res_kind := "arbol"
@@ -779,6 +965,7 @@ func _spawn_mobs(rng: RandomNumberGenerator, mobs_container: Node3D, mob_script:
 				kind = "Golem"
 		if mob.has_method("setup"):
 			mob.setup(kind)
-		mob.position = position + Vector3(float(lx) + 0.5, elevation_to_y(elev, _ravine_tiles.has(cell)), float(ly) + 0.5)
+		var mob_y := get_ground_y_at(Vector3(float(lx) + 0.5, 0.0, float(ly) + 0.5))
+		mob.position = position + Vector3(float(lx) + 0.5, mob_y, float(ly) + 0.5)
 		mobs_container.add_child(mob)
 		spawned += 1

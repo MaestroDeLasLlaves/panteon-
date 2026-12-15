@@ -137,6 +137,7 @@ func _process(delta: float) -> void:
 	var effective_aggro := aggro_range * WorldState.mob_aggro_multiplier * (1.45 if WorldState.is_night else 1.0)
 	var move_dir := Vector3.ZERO
 	var is_chasing := false
+	var actual_spd := 0.0
 
 	if effective_aggro > 0.0 and target_player:
 		var to_p := target_player.global_position - global_position
@@ -146,7 +147,8 @@ func _process(delta: float) -> void:
 			is_chasing = true
 			if dist > 1.05:
 				move_dir = to_p.normalized()
-				WATER_FX.move_with_world_collision(self, move_dir * move_speed * water_factor * delta, 0.30, false)
+				var m1 := WATER_FX.move_with_world_collision(self, move_dir * move_speed * water_factor * delta, 0.30, false)
+				actual_spd = Vector2(m1.x, m1.z).length() / maxf(delta, 0.001)
 			else:
 				if to_p.length() > 0.05:
 					_desired_yaw = atan2(to_p.x, to_p.z)
@@ -165,7 +167,8 @@ func _process(delta: float) -> void:
 				_pick_patrol_point()
 			else:
 				move_dir = dir.normalized()
-				WATER_FX.move_with_world_collision(self, move_dir * (move_speed * 1.45 * water_factor) * delta, 0.30, false)
+				var m2 := WATER_FX.move_with_world_collision(self, move_dir * (move_speed * 1.45 * water_factor) * delta, 0.30, false)
+				actual_spd = Vector2(m2.x, m2.z).length() / maxf(delta, 0.001)
 		else:
 			var dir := _patrol_target - global_position
 			dir.y = 0.0
@@ -175,11 +178,12 @@ func _process(delta: float) -> void:
 				move_dir = dir.normalized()
 				var step := move_dir * (move_speed * 0.55 * water_factor) * delta
 				var moved := WATER_FX.move_with_world_collision(self, step, 0.30, false)
+				actual_spd = Vector2(moved.x, moved.z).length() / maxf(delta, 0.001)
 				if moved.length() < step.length() * 0.25:
 					_pick_patrol_point()
 
-	var is_moving := move_dir != Vector3.ZERO
-	if is_moving:
+	var is_moving := actual_spd > 0.20
+	if move_dir != Vector3.ZERO:
 		_desired_yaw = atan2(move_dir.x, move_dir.z)
 
 	if _model_root:
@@ -198,10 +202,10 @@ func _process(delta: float) -> void:
 		elif _attack_anim > 0.0:
 			QUAT.play_anim(_anim_player, ["Attack", "Attack_Headbutt", "Bite_Front", "Punch"], 1.2, false)
 		elif is_moving:
-			if is_chasing:
-				QUAT.play_anim(_anim_player, ["Gallop", "Run", "Walk", "Jump"], 1.15, true)
+			if is_chasing or actual_spd > 2.4:
+				QUAT.play_anim(_anim_player, ["Gallop", "Run", "Walk", "Jump"], clampf(actual_spd / 3.8, 0.7, 1.6), true)
 			else:
-				QUAT.play_anim(_anim_player, ["Walk", "Gallop", "Jump"], 1.0, true)
+				QUAT.play_anim(_anim_player, ["Walk", "Gallop", "Jump"], clampf(actual_spd / 2.0, 0.55, 1.45), true)
 		else:
 			QUAT.play_anim(_anim_player, ["Idle", "Idle_2"], 1.0, true)
 

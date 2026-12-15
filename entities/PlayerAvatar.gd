@@ -61,6 +61,9 @@ var _shadow_mesh: MeshInstance3D
 var _model_holder: Node3D
 var _model_root: Node3D
 var _anim_player: AnimationPlayer
+var _weapon_slot: Node3D
+var _shield_slot: Node3D
+var _current_model_id: String = "Warrior"
 var _shield_dome: MeshInstance3D
 var _god_orb: Node3D
 var _slash_mesh: MeshInstance3D
@@ -68,6 +71,7 @@ var _bolt_mesh: MeshInstance3D
 var _tag_lbl: Label3D
 var _water_particles: CPUParticles3D
 var _desired_yaw: float = 0.0
+var _actual_move_speed: float = 0.0
 
 var equipped_weapon: String = "sword"
 var _water_depth: int = 0
@@ -173,35 +177,41 @@ func _apply_role_visuals() -> void:
 
 	match role:
 		WorldState.Role.DIOS:
-			move_speed = 11.5
+			move_speed = 9.5
 			max_hp = 999
 			hp = 999
 		WorldState.Role.PROFETA:
-			move_speed = 6.9
+			move_speed = 3.85
 			model_id = "Cleric"
 			equipped_weapon = "book"
 		WorldState.Role.GOBERNANTE:
-			move_speed = 6.6
+			move_speed = 3.65
 			model_id = "King"
 			equipped_weapon = "spear"
 		WorldState.Role.ANOMALIA:
-			move_speed = 7.4
+			move_speed = 4.10
 			model_id = "Wizard"
 			equipped_weapon = "bone"
 		_:
-			move_speed = 6.8
-			model_id = str(profile.get("model_id", "Warrior")) if not profile.is_empty() else "Warrior"
+			move_speed = 3.80
+			model_id = str(profile.get("model_id", "Adventurer")) if not profile.is_empty() else "Adventurer"
 			equipped_weapon = "sword"
 
+	_current_model_id = model_id
 	if _model_holder:
 		for ch in _model_holder.get_children():
 			ch.queue_free()
 		_model_root = null
 		_anim_player = null
+		_weapon_slot = null
+		_shield_slot = null
 		if role != WorldState.Role.DIOS:
 			_model_root = QUAT.spawn_character(model_id, profile)
 			_model_holder.add_child(_model_root)
 			_anim_player = QUAT.find_animation_player(_model_root)
+			var eq := QUAT.attach_equipment(_model_root, model_id, equipped_weapon, true)
+			_weapon_slot = eq.get("weapon_slot")
+			_shield_slot = eq.get("shield_slot")
 		_model_holder.visible = (role != WorldState.Role.DIOS)
 
 	if _shadow_mesh:
@@ -220,6 +230,10 @@ func _cycle_weapon() -> void:
 	var pool := ["sword", "axe", "spear", "book", "bone"]
 	var idx := pool.find(equipped_weapon)
 	equipped_weapon = pool[(idx + 1) % pool.size()]
+	if _weapon_slot and is_instance_valid(_weapon_slot):
+		for ch in _weapon_slot.get_children():
+			ch.queue_free()
+		_weapon_slot.add_child(QUAT.build_weapon_3d(equipped_weapon))
 	WorldState.add_chronicle("[EQUIPO] %s equipo: %s" % [player_name, equipped_weapon.capitalize()])
 
 
@@ -336,12 +350,14 @@ func _process(delta: float) -> void:
 			_sync_timer = 0.0
 			_rpc_sync_transform.rpc(position, hp, in_blind_zone, _facing_col)
 	else:
+		var prev_pos := position
 		var diff := _target_remote_pos - position
 		var hdiff := Vector2(diff.x, diff.z)
-		_is_moving = hdiff.length() > 0.06
+		_is_moving = hdiff.length() > 0.05
 		if _is_moving:
 			_desired_yaw = atan2(diff.x, diff.z)
 		position = position.lerp(_target_remote_pos, clampf(delta * 15.0, 0.0, 1.0))
+		_actual_move_speed = Vector2(position.x - prev_pos.x, position.z - prev_pos.z).length() / maxf(delta, 0.001)
 
 	if role != WorldState.Role.DIOS and in_blind_zone and not is_local_player:
 		visible = (NetworkManager.local_role != WorldState.Role.DIOS)
@@ -401,6 +417,16 @@ func _update_character_animation(delta: float) -> void:
 
 	if _shield_dome:
 		_shield_dome.visible = (_is_defending and _attack_swing <= 0.0 and _water_depth < 3)
+	if _shield_slot and is_instance_valid(_shield_slot):
+		_shield_slot.visible = (_water_depth < 3)
+		var rig_s := float(QUAT.CHARACTER_MODELS.get(_current_model_id, {}).get("scale", 0.72))
+		var inv_s := 1.0 / maxf(rig_s, 0.1)
+		if _is_defending:
+			_shield_slot.rotation_degrees = Vector3(0, -10, 0)
+			_shield_slot.scale = Vector3(inv_s * 1.18, inv_s * 1.18, inv_s * 1.18)
+		else:
+			_shield_slot.rotation_degrees = Vector3(0, -72, 0)
+			_shield_slot.scale = Vector3(inv_s, inv_s, inv_s)
 
 	if _slash_mesh:
 		if _attack_swing > 0.0:
@@ -414,14 +440,16 @@ func _update_character_animation(delta: float) -> void:
 		if _hit_flash > 0.0:
 			QUAT.play_anim(_anim_player, ["RecieveHit", "HitRecieve", "HitRecieve_2"], 1.2, false)
 		elif _attack_swing > 0.0:
-			QUAT.play_anim(_anim_player, ["Sword_Slash", "Sword_Attack", "Dagger_Attack", "Staff_Attack", "Attack", "Punch"], 1.25, false)
+			QUAT.play_anim(_anim_player, ["Sword_Slash", "Sword_Attack", "Dagger_Attack", "Staff_Attack", "Attack", "Punch"], 1.35, false)
 		elif _dash_timer > 0.0 or _jump_y > 0.08:
-			QUAT.play_anim(_anim_player, ["Roll", "Run", "Walk"], 1.3, false)
-		elif _is_moving:
-			if _is_sprinting:
-				QUAT.play_anim(_anim_player, ["Run", "Run_Weapon", "Walk"], 1.15, true)
+			QUAT.play_anim(_anim_player, ["Roll", "Run", "Walk"], 1.25, false)
+		elif _actual_move_speed > 0.25:
+			if _actual_move_speed > 4.35 or _is_sprinting:
+				var run_spd := clampf(_actual_move_speed / 4.85, 0.75, 1.65)
+				QUAT.play_anim(_anim_player, ["Run", "Run_Weapon", "Walk"], run_spd, true)
 			else:
-				QUAT.play_anim(_anim_player, ["Walk", "Run"], 1.0, true)
+				var walk_spd := clampf(_actual_move_speed / 2.55, 0.55, 1.60)
+				QUAT.play_anim(_anim_player, ["Walk", "Run"], walk_spd, true)
 		else:
 			if _is_defending:
 				QUAT.play_anim(_anim_player, ["Idle_Attacking", "Idle_Weapon", "Idle"], 1.0, true)
@@ -430,6 +458,7 @@ func _update_character_animation(delta: float) -> void:
 
 
 func _handle_local_movement(delta: float) -> void:
+	_actual_move_speed = 0.0
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if focus_owner is LineEdit or focus_owner is TextEdit:
 		_is_moving = false
@@ -482,21 +511,23 @@ func _handle_local_movement(delta: float) -> void:
 
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
-		WATER_FX.move_with_world_collision(self, _dash_dir * move_speed * 2.15 * delta, 0.30, role == WorldState.Role.DIOS)
+		var dm := WATER_FX.move_with_world_collision(self, _dash_dir * move_speed * 2.0 * delta, 0.30, role == WorldState.Role.DIOS)
+		_actual_move_speed = Vector2(dm.x, dm.z).length() / maxf(delta, 0.001)
 	elif _is_moving:
 		var water_factor := 1.0
 		if role != WorldState.Role.DIOS:
 			if _water_depth == 1:
-				water_factor = 0.85
+				water_factor = 0.82
 			elif _water_depth == 2:
-				water_factor = 0.72
+				water_factor = 0.68
 			elif _water_depth >= 3:
-				water_factor = 0.62
+				water_factor = 0.56
 			elif near_station == "Pantano Arcano":
-				water_factor = 0.88
-		var stance_mult := 0.55 if _is_defending else (1.55 if _is_sprinting else 1.0)
-		var final_speed := move_speed * (1.8 if role == WorldState.Role.DIOS else speed_multiplier * water_factor * stance_mult)
-		WATER_FX.move_with_world_collision(self, input_vec * final_speed * delta, 0.30, role == WorldState.Role.DIOS)
+				water_factor = 0.86
+		var stance_mult := 0.58 if _is_defending else (1.55 if _is_sprinting else 1.0)
+		var final_speed := move_speed * (2.2 if role == WorldState.Role.DIOS else speed_multiplier * water_factor * stance_mult)
+		var moved := WATER_FX.move_with_world_collision(self, input_vec * final_speed * delta, 0.30, role == WorldState.Role.DIOS)
+		_actual_move_speed = Vector2(moved.x, moved.z).length() / maxf(delta, 0.001)
 
 
 func perform_attack_or_gather() -> void:

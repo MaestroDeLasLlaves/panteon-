@@ -405,6 +405,7 @@ func _rebuild_preview_3d() -> void:
 	if _preview_entity == "pj":
 		var mid := str(genetics.get("model_id", "Adventurer"))
 		_model_inst = QUAT.spawn_character(mid, genetics)
+		QUAT.attach_equipment(_model_inst, mid, "sword", true)
 	else:
 		_model_inst = QUAT.spawn_mob(_preview_entity)
 	_model_holder.add_child(_model_inst)
