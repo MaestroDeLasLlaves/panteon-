@@ -207,7 +207,7 @@ func _build_main_page() -> void:
 	title_box.add_child(tv)
 
 	var logo_rect := TextureRect.new()
-	logo_rect.texture = load("res://assets/sprites/ui/panteon_logo.jpg")
+	logo_rect.texture = load("res://assets/sprites/ui/panteon_logo.png")
 	logo_rect.custom_minimum_size = Vector2(260, 72)
 	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

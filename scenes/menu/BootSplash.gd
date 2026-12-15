@@ -2,7 +2,7 @@ extends Control
 ## Pantalla de carga inicial cinematografica al abrir el juego antes del Menu Principal.
 
 const MAIN_MENU_PATH := "res://scenes/menu/MainMenu.tscn"
-const LOGO_TEX := preload("res://assets/sprites/ui/panteon_logo.jpg")
+const LOGO_TEX := preload("res://assets/sprites/ui/panteon_logo.png")
 
 const BOOT_STEPS: Array[String] = [
 	"Despertando el Panteon...",
