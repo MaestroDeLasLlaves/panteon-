@@ -67,11 +67,12 @@ func _ready() -> void:
 	_label_3d = Label3D.new()
 	_label_3d.text = entity_label
 	_label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label_3d.font_size = 18
-	_label_3d.pixel_size = 0.0075
+	_label_3d.font_size = 14
+	_label_3d.pixel_size = 0.0058
 	_label_3d.outline_size = 5
+	_label_3d.outline_modulate = Color(0.05, 0.06, 0.09, 0.92)
 	_label_3d.modulate = Color("#edf2f4")
-	_label_3d.position = Vector3(0, 1.52, 0)
+	_label_3d.position = Vector3(0, 1.48, 0)
 	add_child(_label_3d)
 
 	_water_particles = WATER_FX.create_splash_particles(self)

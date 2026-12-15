@@ -156,11 +156,12 @@ func _ready() -> void:
 
 	_tag_lbl = Label3D.new()
 	_tag_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_tag_lbl.font_size = 20
-	_tag_lbl.pixel_size = 0.008
+	_tag_lbl.font_size = 15
+	_tag_lbl.pixel_size = 0.0062
 	_tag_lbl.outline_size = 6
+	_tag_lbl.outline_modulate = Color(0.05, 0.06, 0.09, 0.92)
 	_tag_lbl.modulate = Color("#f8f9fa")
-	_tag_lbl.position = Vector3(0, 1.68, 0)
+	_tag_lbl.position = Vector3(0, 1.62, 0)
 	add_child(_tag_lbl)
 
 	_water_particles = WATER_FX.create_splash_particles(self)

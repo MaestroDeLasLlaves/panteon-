@@ -117,16 +117,16 @@ static func _add_part(parent: Node3D, mesh: Mesh, m_mat: Material, pos: Vector3,
 
 static func build_village_house() -> Node3D:
 	var root := Node3D.new()
-	var m_grass := mat("house_grass", Color("#6ab04c"), 0.92)
-	var m_stone := mat("house_stone", Color("#8c867a"), 0.88)
-	var m_wall := mat("house_wall", Color("#f2e6cf"), 0.85)
-	var m_timber := mat("house_timber", Color("#6a4224"), 0.84)
-	var m_roof := mat("house_roof", Color("#c84b31"), 0.78)
-	var m_roof_trim := mat("house_roof_trim", Color("#9a341e"), 0.82)
-	var m_win := mat("house_win", Color("#ffd166"), 0.35, 1.4)
-	var m_door := mat("house_door", Color("#8a542d"), 0.82)
-	var m_flw1 := mat("house_flw1", Color("#ff6b6b"), 0.7)
-	var m_flw2 := mat("house_flw2", Color("#ffd93d"), 0.7)
+	var m_grass := mat("house_grass", Color("#448a3a"), 0.94)
+	var m_stone := mat("house_stone", Color("#736e64"), 0.90)
+	var m_wall := mat("house_wall", Color("#dfd0b2"), 0.88)
+	var m_timber := mat("house_timber", Color("#56351d"), 0.86)
+	var m_roof := mat("house_roof", Color("#b8432b"), 0.82)
+	var m_roof_trim := mat("house_roof_trim", Color("#8a2b18"), 0.86)
+	var m_win := mat("house_win", Color("#ffbe4f"), 0.40, 0.55)
+	var m_door := mat("house_door", Color("#784824"), 0.85)
+	var m_flw1 := mat("house_flw1", Color("#e64848"), 0.8)
+	var m_flw2 := mat("house_flw2", Color("#f4c430"), 0.8)
 
 	# Base de cesped con zocalo de piedra
 	_add_part(root, _box_mesh(Vector3(3.9, 0.08, 3.1)), m_grass, Vector3(0, 0.03, 0), Vector3.ZERO, false)
@@ -150,10 +150,10 @@ static func build_village_house() -> Node3D:
 		_add_part(root, _box_mesh(Vector3(0.14, 0.12, 0.12)), m_flw1, Vector3(wx - 0.12, 0.72, 1.25), Vector3.ZERO, false)
 		_add_part(root, _box_mesh(Vector3(0.14, 0.12, 0.12)), m_flw2, Vector3(wx + 0.12, 0.72, 1.25), Vector3.ZERO, false)
 
-	# Tejado a dos aguas terracota con alero y viga superior
-	_add_part(root, _prism_mesh(Vector3(3.75, 1.28, 3.05)), m_roof, Vector3(0, 2.24, 0))
-	_add_part(root, _box_mesh(Vector3(3.85, 0.14, 0.22)), m_timber, Vector3(0, 2.86, 0))
-	_add_part(root, _box_mesh(Vector3(3.82, 0.10, 3.10)), m_roof_trim, Vector3(0, 1.62, 0))
+	# Tejado a dos aguas terracota orientado al frente (+Z) con viga cumbrera alineada
+	_add_part(root, _prism_mesh(Vector3(2.95, 1.22, 3.78)), m_roof, Vector3(0, 2.22, 0), Vector3(0, 90, 0))
+	_add_part(root, _box_mesh(Vector3(3.84, 0.14, 0.20)), m_timber, Vector3(0, 2.84, 0))
+	_add_part(root, _box_mesh(Vector3(3.82, 0.10, 3.02)), m_roof_trim, Vector3(0, 1.62, 0))
 
 	# Chimenea de piedra + humo suave
 	_add_part(root, _box_mesh(Vector3(0.46, 1.35, 0.46)), m_stone, Vector3(1.05, 2.45, -0.52))

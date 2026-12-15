@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_toon, specular_toon;
 
-// Terreno cel-shaded estilo Zelda: Spirit Tracks / Wind Waker con detalle organico por bioma.
+// Terreno cel-shaded estilo Zelda: Spirit Tracks / Wind Waker con iluminacion calibrada (sin sobreexposicion).
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 varying vec4 v_color;
@@ -31,32 +31,29 @@ void vertex() {
 
 void fragment() {
 	vec2 wp = v_world_pos.xz;
-	float n_macro = value_noise(wp * 0.22);
-	float n_micro = value_noise(wp * 1.65);
+	float n_macro = value_noise(wp * 0.32);
+	float n_micro = value_noise(wp * 1.9);
 
 	vec3 col = v_color.rgb;
-	// Variacion suave de pasto / arena / roca
-	float lum_shift = (n_macro - 0.5) * 0.14 + (n_micro - 0.5) * 0.07;
+	// Variacion organica continua (rompe la rejilla sin aclarar en exceso)
+	float lum_shift = (n_macro - 0.5) * 0.12 + (n_micro - 0.5) * 0.05;
+	col = clamp(col + lum_shift, 0.0, 1.0);
 
-	// Si es cara lateral (acantilado), estrias horizontales estilo Wind Waker
+	// Caras verticales de acantilado: estrias horizontales estilo Wind Waker
 	float is_wall = 1.0 - smoothstep(0.45, 0.78, abs(v_world_normal.y));
-	float strata = sin(v_world_pos.y * 12.0 + n_macro * 2.5) * 0.5 + 0.5;
-	col = mix(col + lum_shift, col * (0.78 + strata * 0.22), is_wall);
+	float strata = sin(v_world_pos.y * 11.0 + n_macro * 2.5) * 0.5 + 0.5;
+	col = mix(col, col * (0.76 + strata * 0.22), is_wall);
 
-	// Lineas suaves de ladrillo/borde superior en acantilados
-	float top_rim = smoothstep(0.15, 0.45, v_world_normal.y) * smoothstep(0.75, 0.98, fract(v_world_pos.y * 1.33));
-	col = mix(col, col * 1.10, top_rim * 0.3);
-
-	ALBEDO = clamp(col, 0.0, 1.0);
-	ROUGHNESS = 0.88;
-	SPECULAR = 0.08;
+	ALBEDO = col;
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.04;
 }
 
 void light() {
 	float ndotl = dot(NORMAL, LIGHT);
-	// Bandas cel-shaded limpias (luz calida + sombra suave azulada)
-	float band = smoothstep(-0.08, 0.06, ndotl);
-	float mid_band = smoothstep(0.35, 0.48, ndotl) * 0.18;
-	float toon = mix(0.46, 1.0, band) + mid_band;
-	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * toon * 0.92;
+	float band = smoothstep(-0.04, 0.08, ndotl);
+	float highlight = smoothstep(0.55, 0.68, ndotl) * 0.10;
+	float toon = mix(0.48, 0.96, band) + highlight;
+	// En Godot 4 LIGHT_COLOR incluye factor PI (~3.1416), dividimos por PI para no quemar el terreno
+	DIFFUSE_LIGHT += ALBEDO * (LIGHT_COLOR / 3.14159265) * ATTENUATION * toon;
 }

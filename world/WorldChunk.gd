@@ -166,32 +166,32 @@ static func sample_tile_biome(wx: int, wy: int, noise: FastNoiseLite) -> String:
 
 func _biome_top_color(tb: String, elev: int, wx: int, wy: int, is_rav: bool, is_beach: bool, is_stream: bool, is_road: bool) -> Color:
 	if is_rav:
-		return Color("#252a34")
+		return Color("#222630")
 	if is_road:
-		return Color("#cbb389")
+		return Color("#a27d53")
 	if is_stream or elev == 0:
-		return Color("#2f556e")
+		return Color("#1d3f54")
 	if elev == 1:
-		return Color("#b89566")
+		return Color("#786348")
 	if is_beach:
-		return Color("#dec085")
+		return Color("#c49e5c")
 
-	var patch := float(absi((wx * 13 + wy * 7) % 5)) * 0.015
+	var patch := sin(float(wx) * 0.42 + cos(float(wy) * 0.37)) * 0.025
 	match tb:
 		"Aldea Central":
-			return Color(0.39 + patch, 0.70 + patch * 0.5, 0.32)
+			return Color(0.28 + patch, 0.56 + patch * 0.6, 0.24)
 		"Desierto Dorado":
-			return Color(0.88 - patch, 0.73 - patch, 0.42)
+			return Color(0.76 - patch, 0.61 - patch, 0.34)
 		"Pantano Arcano":
-			return Color(0.24, 0.39 + patch, 0.32)
+			return Color(0.18, 0.32 + patch, 0.26)
 		"Montana Rocosa":
 			if elev >= 5:
-				return Color(0.89, 0.94, 0.98) # Nieve
-			return Color(0.46 + patch, 0.49 + patch, 0.53)
+				return Color(0.76, 0.83, 0.89) # Nieve sin quemarse
+			return Color(0.38 + patch, 0.41 + patch, 0.45)
 		"Bosque Denso":
-			return Color(0.22 + patch, 0.52 + patch * 0.6, 0.25)
+			return Color(0.16 + patch, 0.42 + patch * 0.6, 0.19)
 		_:
-			return Color(0.35 + patch, 0.68 + patch * 0.5, 0.30)
+			return Color(0.25 + patch, 0.54 + patch * 0.5, 0.22)
 
 
 func _cliff_wall_color(tb: String, elev: int) -> Color:

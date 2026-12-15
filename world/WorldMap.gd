@@ -118,7 +118,10 @@ func _ready() -> void:
 	_spirit_fx_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fx_mat := ShaderMaterial.new()
 	fx_mat.shader = SPIRIT_TRACKS_SHADER
-	fx_mat.set_shader_parameter("tilt_blur_strength", 0.45)
+	fx_mat.set_shader_parameter("tilt_blur_strength", 0.25)
+	fx_mat.set_shader_parameter("warmth", 0.03)
+	fx_mat.set_shader_parameter("sunbeams", 0.025)
+	fx_mat.set_shader_parameter("saturation", 1.18)
 	_spirit_fx_overlay.material = fx_mat
 	canvas_fx.add_child(_spirit_fx_overlay)
 
@@ -142,12 +145,14 @@ func _setup_environment_and_lights() -> void:
 	_env_res = Environment.new()
 	_env_res.background_mode = Environment.BG_SKY
 	_env_res.sky = sky
-	_env_res.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_env_res.ambient_light_energy = 0.72
-	_env_res.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env_res.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env_res.ambient_light_color = Color("#5b7aa1")
+	_env_res.ambient_light_energy = 0.42
+	_env_res.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_env_res.tonemap_exposure = 0.88
 	_env_res.fog_enabled = true
-	_env_res.fog_light_color = Color("#bfe6ff")
-	_env_res.fog_density = 0.0085
+	_env_res.fog_light_color = Color("#9fd4ff")
+	_env_res.fog_density = 0.0055
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = _env_res
@@ -155,8 +160,8 @@ func _setup_environment_and_lights() -> void:
 
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
-	_sun_light.light_color = Color("#fff4d6")
-	_sun_light.light_energy = 1.25
+	_sun_light.light_color = Color("#fff2d4")
+	_sun_light.light_energy = 0.88
 	_sun_light.shadow_enabled = true
 	_sun_light.shadow_bias = 0.03
 	_sun_light.directional_shadow_max_distance = 62.0
@@ -186,18 +191,18 @@ func _update_day_night_lighting() -> void:
 		var sun_pitch := lerpf(-22.0, -58.0, clampf(1.0 - night_alpha, 0.0, 1.0))
 		_sun_light.rotation_degrees = Vector3(sun_pitch, 28.0 + (h - 12.0) * 6.0, 0.0)
 		if night_alpha > 0.45:
-			_sun_light.light_color = Color("#8fb3ff")
-			_sun_light.light_energy = 0.55
+			_sun_light.light_color = Color("#7fa4f0")
+			_sun_light.light_energy = 0.36
 		elif is_golden:
-			_sun_light.light_color = Color("#ffbe76")
-			_sun_light.light_energy = 1.15
+			_sun_light.light_color = Color("#ffba70")
+			_sun_light.light_energy = 0.82
 		else:
-			_sun_light.light_color = Color("#fff6dc")
-			_sun_light.light_energy = 1.28
+			_sun_light.light_color = Color("#fff3d6")
+			_sun_light.light_energy = 0.88
 
 	if _sky_mat and _env_res:
 		var day_top := Color("#3b8eea")
-		var day_hor := Color("#c6eaff")
+		var day_hor := Color("#b8e1ff")
 		var night_top := Color("#0b132b")
 		var night_hor := Color("#1c2541")
 		var t_col := day_top.lerp(night_top, night_alpha)
@@ -206,19 +211,20 @@ func _update_day_night_lighting() -> void:
 			h_col = h_col.lerp(Color("#ffd180"), 0.55)
 		_sky_mat.sky_top_color = t_col
 		_sky_mat.sky_horizon_color = h_col
-		_env_res.ambient_light_energy = lerpf(0.75, 0.34, night_alpha)
+		_env_res.ambient_light_color = Color("#5b7aa1").lerp(Color("#1f2e4d"), night_alpha)
+		_env_res.ambient_light_energy = lerpf(0.42, 0.22, night_alpha)
 		_env_res.fog_light_color = h_col
 
 	if _spirit_fx_overlay and _spirit_fx_overlay.material is ShaderMaterial:
 		var mat := _spirit_fx_overlay.material as ShaderMaterial
-		var target_warmth := -0.10 if night_alpha > 0.45 else (0.20 if is_golden else 0.10)
-		var target_beams := 0.02 if night_alpha > 0.45 else (0.12 if is_golden else 0.07)
-		var target_sat := 1.14
-		var target_vig := 0.28 if night_alpha > 0.45 else 0.20
+		var target_warmth := -0.06 if night_alpha > 0.45 else (0.08 if is_golden else 0.03)
+		var target_beams := 0.01 if night_alpha > 0.45 else (0.045 if is_golden else 0.025)
+		var target_sat := 1.18
+		var target_vig := 0.24 if night_alpha > 0.45 else 0.16
 		if WorldState.current_weather in ["lluvia", "tormenta", "eclipse"]:
 			target_beams = 0.01
-			target_sat = 1.02
-			target_warmth -= 0.06
+			target_sat = 1.04
+			target_warmth -= 0.04
 		mat.set_shader_parameter("warmth", target_warmth)
 		mat.set_shader_parameter("sunbeams", target_beams)
 		mat.set_shader_parameter("saturation", target_sat)

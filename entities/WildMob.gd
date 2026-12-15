@@ -135,11 +135,12 @@ func _ready() -> void:
 
 	_hp_lbl = Label3D.new()
 	_hp_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_hp_lbl.font_size = 18
-	_hp_lbl.pixel_size = 0.0075
+	_hp_lbl.font_size = 14
+	_hp_lbl.pixel_size = 0.0058
 	_hp_lbl.outline_size = 5
+	_hp_lbl.outline_modulate = Color(0.05, 0.06, 0.09, 0.92)
 	_hp_lbl.modulate = Color("#ffb3c1")
-	_hp_lbl.position = Vector3(0, size_m + 0.25, 0)
+	_hp_lbl.position = Vector3(0, size_m + 0.22, 0)
 	_refresh_hp_label()
 	add_child(_hp_lbl)
 
