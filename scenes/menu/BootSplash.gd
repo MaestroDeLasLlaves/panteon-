@@ -1,36 +1,33 @@
 extends Control
-## Pantalla de carga inicial cinematografica al abrir el juego antes del Menu Principal.
+## Intro inicial cinematografica: emblema PANTEON con luciernagas doradas y transicion suave al menu.
 
 const MAIN_MENU_PATH := "res://scenes/menu/MainMenu.tscn"
 const LOGO_TEX := preload("res://assets/sprites/ui/panteon_logo.png")
 const ZELDA_THEME := preload("res://ui/ZeldaTheme.gd")
 
-const BOOT_STEPS: Array[String] = [
-	"Despertando el Panteon...",
-	"Cargando biomas HD, rios y musica...",
-	"Preparando motor de mundos...",
-	"Listo para entrar.",
-]
-
-var _logo_box: VBoxContainer
+var _logo_holder: Control
+var _logo_rect: TextureRect
+var _sub_lbl: Label
 var _bar: ProgressBar
-var _status_lbl: Label
+var _skip_lbl: Label
 var _fade_rect: ColorRect
 
 var _elapsed: float = 0.0
 var _done: bool = false
-var _stars: Array[Dictionary] = []
+var _fireflies: Array[Dictionary] = []
 
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4040
-	for i in range(55):
-		_stars.append({
+	for i in range(42):
+		_fireflies.append({
 			"x": rng.randf(),
 			"y": rng.randf(),
+			"vx": rng.randf_range(-0.015, 0.015),
+			"vy": rng.randf_range(-0.03, -0.008),
 			"phase": rng.randf_range(0.0, TAU),
-			"sz": rng.randf_range(2.0, 3.5),
+			"sz": rng.randf_range(2.0, 4.0),
 		})
 	_build_ui()
 
@@ -38,14 +35,14 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _done:
 		return
-	if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
-		_elapsed = maxf(_elapsed, 2.1)
+	if _elapsed >= 0.4 and ((event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed)):
+		_finish_boot()
 
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color("#080c14")
+	bg.color = Color("#070b12")
 	bg.z_index = -2
 	add_child(bg)
 
@@ -54,62 +51,58 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(540, 0)
+	v.custom_minimum_size = Vector2(580, 0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 18)
+	v.add_theme_constant_override("separation", 14)
 	center.add_child(v)
 
-	_logo_box = VBoxContainer.new()
-	_logo_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_logo_box.add_theme_constant_override("separation", 6)
-	_logo_box.modulate.a = 0.0
-	v.add_child(_logo_box)
+	_logo_holder = Control.new()
+	_logo_holder.custom_minimum_size = Vector2(560, 290)
+	_logo_holder.modulate.a = 0.0
+	v.add_child(_logo_holder)
 
-	var logo_rect := TextureRect.new()
-	logo_rect.texture = LOGO_TEX
-	logo_rect.custom_minimum_size = Vector2(540, 290)
-	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_logo_box.add_child(logo_rect)
+	_logo_rect = TextureRect.new()
+	_logo_rect.texture = LOGO_TEX
+	_logo_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo_rect.pivot_offset = Vector2(280, 145)
+	_logo_rect.scale = Vector2(0.92, 0.92)
+	_logo_holder.add_child(_logo_rect)
 
-	var sub := Label.new()
-	sub.text = "MUNDO SIN GUION  •  DIOSES, MORTALES Y CAOS"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ZELDA_THEME.style_label(sub, 15, Color("#ffd166"))
-	_logo_box.add_child(sub)
+	_sub_lbl = Label.new()
+	_sub_lbl.text = "CRONICAS DE UN MUNDO SIN GUION"
+	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub_lbl.modulate.a = 0.0
+	ZELDA_THEME.style_label(_sub_lbl, 15, Color("#e8c87d"))
+	v.add_child(_sub_lbl)
 
-	var tw := create_tween()
-	tw.tween_property(_logo_box, "modulate:a", 1.0, 0.75)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 14)
+	v.add_child(spacer)
 
+	# Barra fina elegante dorada
 	_bar = ProgressBar.new()
-	_bar.custom_minimum_size = Vector2(0, 14)
+	_bar.custom_minimum_size = Vector2(360, 6)
+	_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_bar.max_value = 100.0
 	_bar.show_percentage = false
 	var b_bg := StyleBoxFlat.new()
-	b_bg.bg_color = Color("#101622")
-	b_bg.border_color = Color("#394254")
-	b_bg.set_border_width_all(1)
-	b_bg.set_corner_radius_all(4)
+	b_bg.bg_color = Color(0.12, 0.14, 0.18, 0.7)
+	b_bg.set_corner_radius_all(3)
 	var b_fill := StyleBoxFlat.new()
-	b_fill.bg_color = Color("#d4a359")
-	b_fill.border_color = Color("#ffd166")
-	b_fill.border_width_top = 1
+	b_fill.bg_color = Color("#e8c87d")
 	b_fill.set_corner_radius_all(3)
 	_bar.add_theme_stylebox_override("background", b_bg)
 	_bar.add_theme_stylebox_override("fill", b_fill)
 	v.add_child(_bar)
 
-	_status_lbl = Label.new()
-	_status_lbl.text = BOOT_STEPS[0]
-	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ZELDA_THEME.style_label(_status_lbl, 13, Color("#fff6d6"))
-	v.add_child(_status_lbl)
-
-	var skip_lbl := Label.new()
-	skip_lbl.text = "Pulsa cualquier tecla o click para continuar"
-	skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ZELDA_THEME.style_label(skip_lbl, 11, Color("#b8c4d9"))
-	v.add_child(skip_lbl)
+	_skip_lbl = Label.new()
+	_skip_lbl.text = "▾"
+	_skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skip_lbl.modulate.a = 0.0
+	ZELDA_THEME.style_label(_skip_lbl, 14, Color("#8d99ae"))
+	v.add_child(_skip_lbl)
 
 	_fade_rect = ColorRect.new()
 	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -117,32 +110,39 @@ func _build_ui() -> void:
 	_fade_rect.color = Color(0.03, 0.04, 0.07, 0.0)
 	add_child(_fade_rect)
 
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_logo_holder, "modulate:a", 1.0, 0.95).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(_logo_rect, "scale", Vector2.ONE, 1.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_sub_lbl, "modulate:a", 1.0, 1.0).set_delay(0.45)
+	tw.tween_property(_skip_lbl, "modulate:a", 0.65, 0.6).set_delay(1.1)
+
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	for f in _fireflies:
+		f["x"] = wrapf(float(f["x"]) + float(f["vx"]) * delta, 0.0, 1.0)
+		f["y"] = wrapf(float(f["y"]) + float(f["vy"]) * delta, 0.0, 1.0)
 	queue_redraw()
 
-	var pct := clampf(_elapsed / 2.2 * 100.0, 0.0, 100.0)
-	_bar.value = pct
-	var idx := clampi(int((pct / 100.0) * BOOT_STEPS.size()), 0, BOOT_STEPS.size() - 1)
-	_status_lbl.text = BOOT_STEPS[idx]
+	_bar.value = clampf(_elapsed / 2.6 * 100.0, 0.0, 100.0)
+	if not _done and _elapsed >= 2.6:
+		_finish_boot()
 
-	if not _done and _elapsed >= 2.2:
-		_done = true
-		var tw := create_tween()
-		tw.tween_property(_fade_rect, "color:a", 1.0, 0.3)
-		tw.tween_callback(func(): get_tree().change_scene_to_file(MAIN_MENU_PATH))
+
+func _finish_boot() -> void:
+	if _done:
+		return
+	_done = true
+	var tw := create_tween()
+	tw.tween_property(_fade_rect, "color:a", 1.0, 0.35)
+	tw.tween_callback(func(): get_tree().change_scene_to_file(MAIN_MENU_PATH))
 
 
 func _draw() -> void:
 	var vp := get_viewport_rect().size
-	for s in _stars:
-		var a: float = 0.2 + 0.7 * absf(sin(_elapsed * 1.5 + float(s["phase"])))
-		draw_rect(Rect2(float(s["x"]) * vp.x, float(s["y"]) * vp.y, float(s["sz"]), float(s["sz"])), Color(1.0, 0.94, 0.75, a))
-
-	# Anillo runico dorado girando suavemente detras del titulo
-	var c := vp * 0.5 + Vector2(0, -34)
-	draw_circle(c, 120.0, Color(0.83, 0.64, 0.35, 0.06), false, 2.0)
-	for k in range(8):
-		var ang := _elapsed * 0.45 + k * TAU / 8.0
-		draw_circle(c + Vector2(cos(ang), sin(ang)) * 120.0, 2.5, Color(1.0, 0.82, 0.4, 0.35))
+	# Resplandor sutil detras del emblema
+	draw_circle(vp * 0.5 + Vector2(0, -35), 210.0, Color(0.75, 0.55, 0.25, 0.05))
+	for f in _fireflies:
+		var a: float = 0.18 + 0.65 * absf(sin(_elapsed * 2.0 + float(f["phase"])))
+		draw_circle(Vector2(float(f["x"]) * vp.x, float(f["y"]) * vp.y), float(f["sz"]), Color(1.0, 0.86, 0.45, a))

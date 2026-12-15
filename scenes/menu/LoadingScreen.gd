@@ -1,40 +1,39 @@
 extends Control
-## Pantalla de carga responsiva con fondo atmosferico, minimapa de biomas, carrera HD y tips rotatorios.
+## Pantalla de carga de mundo estilo Diario de Viajero (Zelda: Spirit Tracks): mapa, cronica y senda viva.
 
 const CHUNK_CLASS := preload("res://world/WorldChunk.gd")
+const ZELDA_THEME := preload("res://ui/ZeldaTheme.gd")
 const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
 const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green_hd.png")
 const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue_hd.png")
 const TEX_ANOMALY := preload("res://assets/sprites/characters/anomaly_hd.png")
 const TEX_PIG := preload("res://assets/sprites/characters/pig_hd.png")
-const TEX_WOLF := preload("res://assets/sprites/characters/wolf_hd.png")
+const TEX_DEER := preload("res://assets/sprites/characters/deer_hd.png")
 
 const MAIN_SCENE_PATH := "res://scenes/main/Main.tscn"
 
-const GENESIS_STEPS: Array[String] = [
-	"Despertando los biomas y tallando rios continuos...",
-	"Plantando bosques antiguos y vetas de oro...",
-	"Construyendo la Aldea Central y fogatas...",
+const TRAVEL_STEPS: Array[String] = [
+	"Trazando senderos y rios de la region...",
+	"Levantando los techos de la Aldea Central...",
+	"Encendiendo las fogatas del valle...",
 	"Ocultando secretos bajo el Velo de Hierro...",
-	"Sincronizando clima, musica y leyes del mundo...",
+	"Abriendo las puertas del mundo...",
 ]
 
 const TIPS: Array[String] = [
-	"TIP: Dentro del Velo de Hierro eres invisible para la camara del Dios.",
-	"TIP: Construye Torretas automaticas (3 Madera, 4 Piedra) antes de que anochezca.",
-	"TIP: Acercate a cualquier rio y pulsa [5] para beber y llenar tu cantimplora.",
-	"TIP: En el Desierto Dorado sube la sed rapido; en Montanas necesitas fogatas o Te Caliente.",
-	"TIP: Pulsa [TAB] en cualquier momento para invocar decretos o plegarias con Gemini.",
-	"TIP: Si pides algo demasiado tramposo a Gemini, activaras la Pata de Mono.",
+	"Consejo: Dentro del Velo de Hierro ningun dios puede ver tus pasos.",
+	"Consejo: Construye una Torreta con [2] antes del anochecer para defender tu campamento.",
+	"Consejo: Acercate a la orilla de un rio y pulsa [5] para beber y llenar tu cantimplora.",
+	"Consejo: En el Desierto Dorado la sed aprieta; en las Montanas busca una fogata o bebe Te Caliente.",
+	"Consejo: Las reliquias y plegarias quedan escritas en las Cronicas del Mundo.",
+	"Consejo: Recoge madera, piedra y oro golpeando arboles y vetas con [Click] o [F].",
 ]
 
 var _bar: ProgressBar
-var _pct_lbl: Label
 var _status_lbl: Label
 var _tip_lbl: Label
 var _runner: Sprite2D
-var _pig: Sprite2D
-var _wolf: Sprite2D
+var _companion: Sprite2D
 var _track: Control
 var _fade_rect: ColorRect
 
@@ -42,34 +41,22 @@ var _elapsed: float = 0.0
 var _tip_index: int = 0
 var _tip_timer: float = 0.0
 var _done_loading: bool = false
-var _stars: Array[Dictionary] = []
-var _embers: Array[Dictionary] = []
+var _fireflies: Array[Dictionary] = []
 
 
 func _ready() -> void:
 	_tip_index = randi() % TIPS.size()
-	_init_backdrop_fx()
-	_build_ui()
-
-
-func _init_backdrop_fx() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = WorldState.world_seed
-	for i in range(60):
-		_stars.append({
+	for i in range(38):
+		_fireflies.append({
 			"x": rng.randf(),
-			"y": rng.randf_range(0.0, 0.72),
+			"y": rng.randf(),
+			"speed": rng.randf_range(0.015, 0.045),
 			"phase": rng.randf_range(0.0, TAU),
 			"sz": rng.randf_range(2.0, 3.5),
 		})
-	for i in range(26):
-		_embers.append({
-			"x": rng.randf(),
-			"y": rng.randf(),
-			"speed": rng.randf_range(0.03, 0.08),
-			"drift": rng.randf_range(-0.02, 0.02),
-			"sz": rng.randf_range(2.0, 4.0),
-		})
+	_build_ui()
 
 
 func _build_ui() -> void:
@@ -84,45 +71,25 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(820, 410)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.09, 0.13, 0.94)
-	sb.border_color = Color("#b38b4d")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 26
-	sb.content_margin_right = 26
-	sb.content_margin_top = 22
-	sb.content_margin_bottom = 22
-	sb.shadow_color = Color(0, 0, 0, 0.65)
-	sb.shadow_size = 12
-	card.add_theme_stylebox_override("panel", sb)
+	card.custom_minimum_size = Vector2(840, 430)
+	card.add_theme_stylebox_override("panel", ZELDA_THEME.make_parchment_box(true))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	card.add_child(v)
 
-	# Cabecera con minimapa de la semilla + info del mundo
+	# Cabecera: Carta del Cartografo + Info de la Region
 	var hdr_h := HBoxContainer.new()
-	hdr_h.add_theme_constant_override("separation", 18)
+	hdr_h.add_theme_constant_override("separation", 20)
 	v.add_child(hdr_h)
 
 	var map_frame := PanelContainer.new()
-	var m_sb := StyleBoxFlat.new()
-	m_sb.bg_color = Color("#0c1017")
-	m_sb.border_color = Color("#7a603a")
-	m_sb.set_border_width_all(2)
-	m_sb.set_corner_radius_all(4)
-	m_sb.content_margin_left = 4
-	m_sb.content_margin_right = 4
-	m_sb.content_margin_top = 4
-	m_sb.content_margin_bottom = 4
-	map_frame.add_theme_stylebox_override("panel", m_sb)
+	map_frame.add_theme_stylebox_override("panel", ZELDA_THEME.make_parchment_box(false))
 	hdr_h.add_child(map_frame)
 
 	var mini_rect := TextureRect.new()
-	mini_rect.custom_minimum_size = Vector2(96, 96)
+	mini_rect.custom_minimum_size = Vector2(124, 124)
 	mini_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mini_rect.texture = _generate_seed_preview(WorldState.world_seed)
 	map_frame.add_child(mini_rect)
@@ -130,141 +97,110 @@ func _build_ui() -> void:
 	var info_v := VBoxContainer.new()
 	info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	info_v.add_theme_constant_override("separation", 4)
+	info_v.add_theme_constant_override("separation", 6)
 	hdr_h.add_child(info_v)
 
+	var k_lbl := Label.new()
+	k_lbl.text = "RUMBO A LA REGION"
+	ZELDA_THEME.style_label(k_lbl, 11, Color("#c89b3c"))
+	info_v.add_child(k_lbl)
+
 	var title := Label.new()
-	title.text = "FORJANDO: %s" % WorldState.world_name.to_upper()
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color("#ffd166"))
+	title.text = WorldState.world_name.to_upper()
+	ZELDA_THEME.style_label(title, 28, Color("#ffd166"))
 	info_v.add_child(title)
 
-	var seed_lbl := Label.new()
-	seed_lbl.text = "Semilla: %d   •   Dificultad: %s   •   Rol: %s" % [
-		WorldState.world_seed,
-		WorldState.world_difficulty,
+	var meta_lbl := Label.new()
+	meta_lbl.text = "Viajero: %s (%s)   •   Clima inicial: %s" % [
+		NetworkManager.local_name,
 		WorldState.role_to_string(NetworkManager.local_role),
+		WorldState.world_difficulty,
 	]
-	seed_lbl.add_theme_font_size_override("font_size", 13)
-	seed_lbl.add_theme_color_override("font_color", Color("#b8c4d9"))
-	info_v.add_child(seed_lbl)
+	ZELDA_THEME.style_label(meta_lbl, 13, Color("#e5dfd3"))
+	info_v.add_child(meta_lbl)
 
 	var rule_lbl := Label.new()
 	rule_lbl.text = WorldState.current_global_rule
 	rule_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rule_lbl.add_theme_font_size_override("font_size", 12)
-	rule_lbl.add_theme_color_override("font_color", Color("#95d5b2"))
+	ZELDA_THEME.style_label(rule_lbl, 12, Color("#95d5b2"))
 	info_v.add_child(rule_lbl)
 
-	var line := ColorRect.new()
-	line.color = Color("#5a472e")
-	line.custom_minimum_size = Vector2(0, 1)
-	v.add_child(line)
-
-	# Pista de carrera con sendero verde y personajes HD
+	# Senda animada
 	_track = Control.new()
-	_track.custom_minimum_size = Vector2(0, 86)
+	_track.custom_minimum_size = Vector2(0, 92)
 	v.add_child(_track)
 
-	var ground := ColorRect.new()
-	ground.color = Color("#243b24")
-	ground.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	ground.offset_top = -18
-	_track.add_child(ground)
+	var meadow := ColorRect.new()
+	meadow.color = Color("#243f24")
+	meadow.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	meadow.offset_top = -22
+	_track.add_child(meadow)
 
-	var path_strip := ColorRect.new()
-	path_strip.color = Color("#524536")
-	path_strip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	path_strip.offset_top = -12
-	path_strip.offset_bottom = -4
-	_track.add_child(path_strip)
+	var road := ColorRect.new()
+	road.color = Color("#614d38")
+	road.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	road.offset_top = -15
+	road.offset_bottom = -5
+	_track.add_child(road)
 
 	_runner = Sprite2D.new()
 	_runner.texture = _get_runner_texture()
 	_runner.hframes = 4
 	_runner.vframes = 22
-	_runner.scale = Vector2(0.9, 0.9)
+	_runner.scale = Vector2(0.95, 0.95)
 	_runner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_runner.position = Vector2(40, 40)
+	_runner.position = Vector2(48, 38)
 	_track.add_child(_runner)
 
-	_pig = Sprite2D.new()
-	_pig.texture = TEX_PIG
-	_pig.hframes = 4
-	_pig.vframes = 10
-	_pig.scale = Vector2(0.8, 0.8)
-	_pig.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_pig.position = Vector2(-20, 44)
-	_track.add_child(_pig)
+	_companion = Sprite2D.new()
+	_companion.texture = TEX_DEER if WorldState.world_difficulty == "Pacifico" else TEX_PIG
+	_companion.hframes = 4
+	_companion.vframes = 10
+	_companion.scale = Vector2(0.82, 0.82)
+	_companion.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_companion.position = Vector2(-24, 42)
+	_track.add_child(_companion)
 
-	_wolf = Sprite2D.new()
-	_wolf.texture = TEX_WOLF
-	_wolf.hframes = 4
-	_wolf.vframes = 8
-	_wolf.scale = Vector2(0.85, 0.85)
-	_wolf.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_wolf.position = Vector2(-75, 42)
-	_track.add_child(_wolf)
-
-	# Barra de progreso + porcentaje
-	var bar_row := HBoxContainer.new()
-	bar_row.add_theme_constant_override("separation", 10)
-	v.add_child(bar_row)
-
+	# Barra dorada
 	_bar = ProgressBar.new()
-	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bar.custom_minimum_size = Vector2(0, 22)
+	_bar.custom_minimum_size = Vector2(0, 14)
 	_bar.max_value = 100.0
 	_bar.show_percentage = false
 	var b_bg := StyleBoxFlat.new()
-	b_bg.bg_color = Color("#0b0e14")
-	b_bg.border_color = Color("#394254")
+	b_bg.bg_color = Color("#120d08")
+	b_bg.border_color = Color("#6b4e2b")
 	b_bg.set_border_width_all(1)
 	b_bg.set_corner_radius_all(4)
 	var b_fill := StyleBoxFlat.new()
-	b_fill.bg_color = Color("#52b788")
-	b_fill.border_color = Color("#b7e4c7")
+	b_fill.bg_color = Color("#d4a359")
+	b_fill.border_color = Color("#ffd166")
 	b_fill.border_width_top = 1
 	b_fill.set_corner_radius_all(3)
 	_bar.add_theme_stylebox_override("background", b_bg)
 	_bar.add_theme_stylebox_override("fill", b_fill)
-	bar_row.add_child(_bar)
-
-	_pct_lbl = Label.new()
-	_pct_lbl.text = "0%"
-	_pct_lbl.custom_minimum_size = Vector2(46, 0)
-	_pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_pct_lbl.add_theme_font_size_override("font_size", 13)
-	_pct_lbl.add_theme_color_override("font_color", Color("#ffd166"))
-	bar_row.add_child(_pct_lbl)
+	v.add_child(_bar)
 
 	_status_lbl = Label.new()
-	_status_lbl.text = GENESIS_STEPS[0]
+	_status_lbl.text = TRAVEL_STEPS[0]
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_lbl.add_theme_font_size_override("font_size", 13)
-	_status_lbl.add_theme_color_override("font_color", Color("#f6f2e9"))
+	ZELDA_THEME.style_label(_status_lbl, 13, Color("#fff6d6"))
 	v.add_child(_status_lbl)
 
 	_tip_lbl = Label.new()
 	_tip_lbl.text = TIPS[_tip_index]
 	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_lbl.add_theme_font_size_override("font_size", 12)
-	_tip_lbl.add_theme_color_override("font_color", Color("#90e0ef"))
+	ZELDA_THEME.style_label(_tip_lbl, 12, Color("#90e0ef"))
 	v.add_child(_tip_lbl)
-
-	var keys_lbl := Label.new()
-	keys_lbl.text = "Controles: [WASD] Mover  •  [Click / F] Atacar y Picar  •  [1] Comer  •  [2] Construir  •  [4] Craft  •  [5] Beber/Rio  •  [TAB] Gemini"
-	keys_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	keys_lbl.add_theme_font_size_override("font_size", 11)
-	keys_lbl.add_theme_color_override("font_color", Color("#8d99ae"))
-	v.add_child(keys_lbl)
 
 	_fade_rect = ColorRect.new()
 	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fade_rect.color = Color(0.04, 0.05, 0.08, 0.0)
+	_fade_rect.color = Color(0.03, 0.04, 0.07, 1.0)
 	add_child(_fade_rect)
+
+	var intro_tw := create_tween()
+	intro_tw.tween_property(_fade_rect, "color:a", 0.0, 0.3)
 
 
 func _get_runner_texture() -> Texture2D:
@@ -282,7 +218,7 @@ func _generate_seed_preview(seed_val: int) -> ImageTexture:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_val
 	noise.frequency = 0.015
-	var sz := 48
+	var sz := 62
 	var half := sz / 2
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for px in range(sz):
@@ -305,52 +241,44 @@ func _generate_seed_preview(seed_val: int) -> ImageTexture:
 				"Pantano Arcano":
 					col = Color("#3c5a5a")
 			img.set_pixel(px, py, col)
-	img.resize(96, 96, Image.INTERPOLATE_NEAREST)
+	img.resize(124, 124, Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(img)
 
 
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_tip_timer += delta
-	if _tip_timer >= 1.35:
+	if _tip_timer >= 1.5:
 		_tip_timer = 0.0
 		_tip_index = (_tip_index + 1) % TIPS.size()
 		_tip_lbl.text = TIPS[_tip_index]
 
-	for e in _embers:
-		e["y"] = float(e["y"]) - float(e["speed"]) * delta
-		e["x"] = float(e["x"]) + float(e["drift"]) * delta
-		if float(e["y"]) < -0.02:
-			e["y"] = 1.02
+	for f in _fireflies:
+		f["y"] = wrapf(float(f["y"]) - float(f["speed"]) * delta, 0.0, 1.0)
 	queue_redraw()
 
 	var shown_pct := clampf(_elapsed / 2.2 * 100.0, 0.0, 100.0)
 	_bar.value = shown_pct
-	_pct_lbl.text = "%d%%" % int(round(shown_pct))
 
 	var track_w: float = maxf(640.0, _track.size.x - 90.0)
 	var run_x := 40.0 + (shown_pct / 100.0) * track_w
 	_runner.position.x = run_x
 	_runner.frame_coords = Vector2i(3, 5 + int(fmod(_elapsed * 10.0, 4.0)))
-	_pig.position.x = run_x - 52.0
-	_pig.frame_coords = Vector2i(3, 1 + int(fmod(_elapsed * 8.0, 2.0)))
-	_wolf.position.x = run_x - 104.0
-	_wolf.frame_coords = Vector2i(3, 1 + int(fmod(_elapsed * 9.0, 3.0)))
+	_companion.position.x = run_x - 54.0
+	_companion.frame_coords = Vector2i(3, 1 + int(fmod(_elapsed * 8.0, 2.0)))
 
-	var step_idx := clampi(int((shown_pct / 100.0) * GENESIS_STEPS.size()), 0, GENESIS_STEPS.size() - 1)
-	_status_lbl.text = GENESIS_STEPS[step_idx]
+	var step_idx := clampi(int((shown_pct / 100.0) * TRAVEL_STEPS.size()), 0, TRAVEL_STEPS.size() - 1)
+	_status_lbl.text = TRAVEL_STEPS[step_idx]
 
 	if not _done_loading and _elapsed >= 2.2:
 		_done_loading = true
 		var tw := create_tween()
-		tw.tween_property(_fade_rect, "color:a", 1.0, 0.28)
+		tw.tween_property(_fade_rect, "color:a", 1.0, 0.3)
 		tw.tween_callback(func(): get_tree().change_scene_to_file(MAIN_SCENE_PATH))
 
 
 func _draw() -> void:
 	var vp := get_viewport_rect().size
-	for s in _stars:
-		var a: float = 0.25 + 0.75 * absf(sin(_elapsed * 1.6 + float(s["phase"])))
-		draw_rect(Rect2(float(s["x"]) * vp.x, float(s["y"]) * vp.y, float(s["sz"]), float(s["sz"])), Color(0.95, 0.92, 0.8, a))
-	for e in _embers:
-		draw_rect(Rect2(float(e["x"]) * vp.x, float(e["y"]) * vp.y, float(e["sz"]), float(e["sz"])), Color(1.0, 0.72, 0.28, 0.5))
+	for f in _fireflies:
+		var a: float = 0.2 + 0.65 * absf(sin(_elapsed * 1.8 + float(f["phase"])))
+		draw_circle(Vector2(float(f["x"]) * vp.x, float(f["y"]) * vp.y), float(f["sz"]), Color(1.0, 0.85, 0.45, a))
