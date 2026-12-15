@@ -119,7 +119,7 @@ func _ready() -> void:
 	add_child(_shadow)
 
 	_sprite = Sprite2D.new()
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if _is_creature_64:
 		if mob_name == "Lobo":
 			_sprite.texture = TEX_WOLF

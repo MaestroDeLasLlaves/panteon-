@@ -55,6 +55,11 @@ var near_station: String = ""
 var near_water: bool = false
 
 var _camera: Camera2D
+var _cam_zoom_level: float = 1.45
+var _cam_target_zoom: float = 1.45
+var _cam_look_offset: Vector2 = Vector2.ZERO
+var _cam_shake: float = 0.0
+var _cam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _shadow_sprite: Sprite2D
 var _body_sprite: Sprite2D
 var _weapon_sprite: Sprite2D
@@ -104,7 +109,7 @@ func _ready() -> void:
 	_body_sprite.hframes = 4
 	_body_sprite.vframes = 22
 	_body_sprite.scale = Vector2(0.58, 0.58)
-	_body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_body_sprite.position = Vector2(0, -14)
 	add_child(_body_sprite)
 	WATER_FX.attach_water_shader(_body_sprite)
@@ -112,14 +117,14 @@ func _ready() -> void:
 	_weapon_sprite = Sprite2D.new()
 	_weapon_sprite.scale = Vector2(0.42, 0.42)
 	_weapon_sprite.offset = Vector2(0, -18)
-	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.position = Vector2(9, -8)
 	add_child(_weapon_sprite)
 
 	_shield_sprite = Sprite2D.new()
 	_shield_sprite.texture = TEX_SHIELD
 	_shield_sprite.scale = Vector2(0.48, 0.48)
-	_shield_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_shield_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_shield_sprite.visible = false
 	add_child(_shield_sprite)
 
@@ -128,11 +133,12 @@ func _ready() -> void:
 	_apply_role_visuals()
 
 	if is_local_player:
+		_cam_rng.randomize()
 		_camera = Camera2D.new()
 		_camera.enabled = true
-		_camera.zoom = Vector2(1.35, 1.35)
+		_camera.zoom = Vector2(_cam_zoom_level, _cam_zoom_level * 0.91)
 		_camera.position_smoothing_enabled = true
-		_camera.position_smoothing_speed = 9.0
+		_camera.position_smoothing_speed = 8.0
 		add_child(_camera)
 		resources_updated.emit(resources, level, xp, xp_next)
 
@@ -204,14 +210,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_local_player:
 		return
 
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var focus_owner := get_viewport().gui_get_focus_owner()
-		if focus_owner:
-			focus_owner.release_focus()
-		if role == WorldState.Role.DIOS:
-			cast_divine_bolt(get_global_mouse_position())
-		else:
-			perform_attack_or_gather()
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_cam_target_zoom = clampf(_cam_target_zoom + 0.14, 0.85, 2.2)
+			return
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_cam_target_zoom = clampf(_cam_target_zoom - 0.14, 0.85, 2.2)
+			return
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			var focus_owner := get_viewport().gui_get_focus_owner()
+			if focus_owner:
+				focus_owner.release_focus()
+			if role == WorldState.Role.DIOS:
+				cast_divine_bolt(get_global_mouse_position())
+			else:
+				perform_attack_or_gather()
 
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var focus_owner := get_viewport().gui_get_focus_owner()
@@ -266,6 +279,7 @@ func _process(delta: float) -> void:
 
 	if is_local_player:
 		_handle_local_movement(delta)
+		_update_camera(delta)
 		_check_environment()
 		_update_survival(delta)
 		_sync_timer += delta
@@ -494,6 +508,7 @@ func perform_attack_or_gather() -> void:
 	if map == null:
 		return
 
+	var landed_hit := false
 	var mobs_node := map.get_node_or_null("Mobs")
 	if mobs_node:
 		for m in mobs_node.get_children():
@@ -502,6 +517,7 @@ func perform_attack_or_gather() -> void:
 				if m_node.has_method("take_damage"):
 					var kb: Vector2 = (m_node.global_position - global_position).normalized()
 					m_node.take_damage(dmg, kb, self)
+					landed_hit = true
 
 	var chunks_node := map.get_node_or_null("Chunks")
 	if chunks_node:
@@ -515,7 +531,10 @@ func perform_attack_or_gather() -> void:
 					var res_node := child as Node2D
 					if res_node and res_node.has_method("take_hit") and res_node.global_position.distance_to(global_position) <= reach:
 						res_node.take_hit(dmg, self)
+						trigger_camera_shake(4.5)
 						return
+	if landed_hit:
+		trigger_camera_shake(5.0)
 
 
 func interact_nearby() -> void:
@@ -668,6 +687,7 @@ func cast_divine_bolt(target_pos: Vector2) -> void:
 	_skill_cd = 0.6
 	_lightning_pos = target_pos
 	_lightning_fx = 0.28
+	trigger_camera_shake(8.0)
 	WorldState.modify_attitudes(0, 4, 0)
 
 	var map := get_parent().get_parent() if get_parent() else null
@@ -792,6 +812,7 @@ func apply_damage(amount: int) -> void:
 		_defend_flash = 0.18
 	var final_dmg := maxi(1, mitigated - armor)
 	hp = clampi(hp - final_dmg, 0, max_hp)
+	trigger_camera_shake(3.0 if _is_defending else 6.5)
 	if hp == 0:
 		hp = max_hp
 		position = Vector2(256, 256)
@@ -824,6 +845,39 @@ func _rpc_sync_transform(new_pos: Vector2, new_hp: int, blind: bool, facing: int
 	hp = new_hp
 	in_blind_zone = blind
 	_facing_col = facing
+
+
+func trigger_camera_shake(intensity: float) -> void:
+	if is_local_player:
+		_cam_shake = maxf(_cam_shake, intensity)
+
+
+func _update_camera(delta: float) -> void:
+	if _camera == null:
+		return
+	_cam_zoom_level = lerpf(_cam_zoom_level, _cam_target_zoom, clampf(delta * 7.5, 0.0, 1.0))
+	_camera.zoom = Vector2(_cam_zoom_level, _cam_zoom_level * 0.91)
+
+	var facing_vec := Vector2(0, 1)
+	if _facing_col == 1:
+		facing_vec = Vector2(0, -1)
+	elif _facing_col == 2:
+		facing_vec = Vector2(-1, 0)
+	elif _facing_col == 3:
+		facing_vec = Vector2(1, 0)
+
+	var mouse_delta := (get_global_mouse_position() - global_position).limit_length(180.0) * 0.14
+	var desired_look := (facing_vec * (24.0 if _is_moving else 10.0)) + mouse_delta
+	_cam_look_offset = _cam_look_offset.lerp(desired_look, clampf(delta * 4.5, 0.0, 1.0))
+
+	var shake_vec := Vector2.ZERO
+	if _cam_shake > 0.05:
+		shake_vec = Vector2(_cam_rng.randf_range(-1.0, 1.0), _cam_rng.randf_range(-1.0, 1.0)) * _cam_shake
+		_cam_shake = maxf(0.0, _cam_shake - delta * 26.0)
+	else:
+		_cam_shake = 0.0
+
+	_camera.offset = _cam_look_offset + shake_vec - Vector2(0, _jump_z * 0.35)
 
 
 func _draw() -> void:

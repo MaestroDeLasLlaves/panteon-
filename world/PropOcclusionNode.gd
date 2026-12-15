@@ -24,7 +24,7 @@ func setup_prop(tex: Texture2D, region: Rect2, sprite_scale: Vector2, anchor_off
 		sprite.region_rect = region
 	sprite.scale = sprite_scale
 	sprite.offset = anchor_offset
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(sprite)
 
 

@@ -272,7 +272,7 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node2D, mob
 	_ground_layer = TileMapLayer.new()
 	_ground_layer.tile_set = hd_ts
 	_ground_layer.scale = Vector2(0.5, 0.5)
-	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_ground_layer.material = _get_ground_material()
 	_ground_layer.z_index = -10
 	add_child(_ground_layer)
@@ -280,27 +280,27 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node2D, mob
 	_cliff_layer = TileMapLayer.new()
 	_cliff_layer.tile_set = hd_ts
 	_cliff_layer.scale = Vector2(0.5, 0.5)
-	_cliff_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_cliff_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_cliff_layer.z_index = -8
 	add_child(_cliff_layer)
 
 	_decor_layer = TileMapLayer.new()
 	_decor_layer.tile_set = hd_ts
 	_decor_layer.scale = Vector2(0.5, 0.5)
-	_decor_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_decor_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_decor_layer.z_index = -6
 	add_child(_decor_layer)
 
 	_flat_props = Node2D.new()
 	_flat_props.name = "FlatProps"
-	_flat_props.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_flat_props.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_flat_props.z_index = -5
 	add_child(_flat_props)
 
 	_ysort_props = Node2D.new()
 	_ysort_props.name = "YSortProps"
 	_ysort_props.y_sort_enabled = true
-	_ysort_props.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ysort_props.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_ysort_props.z_index = 0
 	add_child(_ysort_props)
 
@@ -748,7 +748,7 @@ func _stamp_village_house(top_left: Vector2i) -> void:
 	var house_base := Vector2((top_left.x + 2.0) * 32.0, (top_left.y + 4.75) * 32.0)
 	var house_node := Node2D.new()
 	house_node.set_script(PROP_OCCLUSION_SCRIPT)
-	house_node.setup_prop(TEX_HOUSE_HD, Rect2(0, 0, 128, 144), Vector2.ONE, Vector2(0.0, -70.0), 64.0, 136.0, true)
+	house_node.setup_prop(TEX_HOUSE_HD, Rect2(0, 0, 256, 288), Vector2(0.5, 0.5), Vector2(0.0, -140.0), 64.0, 136.0, true)
 	house_node.position = house_base
 	house_node.z_index = 0
 	_ysort_props.add_child(house_node)

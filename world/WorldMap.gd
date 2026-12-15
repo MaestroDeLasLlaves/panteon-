@@ -8,6 +8,7 @@ const ITEM_SCRIPT := preload("res://entities/WorldItem.gd")
 const ZONE_SCRIPT := preload("res://entities/AreaEffectZone.gd")
 const MOB_SCRIPT := preload("res://entities/WildMob.gd")
 const RESOURCE_SCRIPT := preload("res://entities/ResourceNode.gd")
+const SPIRIT_TRACKS_SHADER := preload("res://world/spirit_tracks_camera.gdshader")
 
 const CHUNK_SIZE: int = 512
 const LOAD_RADIUS: int = 2 # 5x5 chunks alrededor del jugador
@@ -27,6 +28,7 @@ var _players_container: Node2D
 
 var _day_night_overlay: ColorRect
 var _weather_overlay: ColorRect
+var _spirit_fx_overlay: ColorRect
 var _weather_particles: CPUParticles2D
 var _query_circle: CircleShape2D
 var _shape_query: PhysicsShapeQueryParameters2D
@@ -87,16 +89,24 @@ func _ready() -> void:
 	add_child(canvas_fx)
 
 	_day_night_overlay = ColorRect.new()
-	_day_night_overlay.size = Vector2(1280, 720)
+	_day_night_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_day_night_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_day_night_overlay.color = Color(0, 0, 0, 0)
 	canvas_fx.add_child(_day_night_overlay)
 
 	_weather_overlay = ColorRect.new()
-	_weather_overlay.size = Vector2(1280, 720)
+	_weather_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_weather_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_weather_overlay.color = Color(0, 0, 0, 0)
 	canvas_fx.add_child(_weather_overlay)
+
+	_spirit_fx_overlay = ColorRect.new()
+	_spirit_fx_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_spirit_fx_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fx_mat := ShaderMaterial.new()
+	fx_mat.shader = SPIRIT_TRACKS_SHADER
+	_spirit_fx_overlay.material = fx_mat
+	canvas_fx.add_child(_spirit_fx_overlay)
 
 	_weather_particles = CPUParticles2D.new()
 	_weather_particles.position = Vector2(640, -20)
@@ -137,6 +147,22 @@ func _update_day_night_tint() -> void:
 	elif h < 7.5:
 		night_alpha = clampf((7.5 - h) / 2.5 * 0.45, 0.0, 0.45)
 	_day_night_overlay.color = Color(0.03, 0.05, 0.16, night_alpha)
+
+	if _spirit_fx_overlay and _spirit_fx_overlay.material is ShaderMaterial:
+		var mat := _spirit_fx_overlay.material as ShaderMaterial
+		var is_golden_hour := (h >= 5.5 and h <= 8.5) or (h >= 17.0 and h <= 20.0)
+		var target_warmth := -0.14 if night_alpha > 0.22 else (0.24 if is_golden_hour else 0.14)
+		var target_beams := 0.02 if night_alpha > 0.22 else (0.14 if is_golden_hour else 0.10)
+		var target_sat := 1.16
+		var target_vig := 0.30 if night_alpha > 0.22 else 0.22
+		if WorldState.current_weather in ["lluvia", "tormenta", "eclipse"]:
+			target_beams = 0.02
+			target_sat = 1.02
+			target_warmth -= 0.08
+		mat.set_shader_parameter("warmth", target_warmth)
+		mat.set_shader_parameter("sunbeams", target_beams)
+		mat.set_shader_parameter("saturation", target_sat)
+		mat.set_shader_parameter("vignette_strength", target_vig)
 
 
 func _update_chunks(center_pos: Vector2) -> void:

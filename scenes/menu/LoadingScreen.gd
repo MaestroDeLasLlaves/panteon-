@@ -158,7 +158,7 @@ func _build_ui() -> void:
 	_runner.hframes = 4
 	_runner.vframes = 22
 	_runner.scale = Vector2(0.95, 0.95)
-	_runner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_runner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_runner.position = Vector2(48, 38)
 	_track.add_child(_runner)
 
@@ -167,7 +167,7 @@ func _build_ui() -> void:
 	_companion.hframes = 4
 	_companion.vframes = 10
 	_companion.scale = Vector2(0.82, 0.82)
-	_companion.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_companion.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_companion.position = Vector2(-24, 42)
 	_track.add_child(_companion)
 

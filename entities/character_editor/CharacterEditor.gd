@@ -172,7 +172,7 @@ func _build_ui() -> void:
 
 	_portrait_rect = TextureRect.new()
 	_portrait_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	p_wrap.add_child(_portrait_rect)
 
@@ -196,7 +196,7 @@ func _build_ui() -> void:
 	_sprite_preview.vframes = 22
 	_sprite_preview.scale = Vector2(1.35, 1.35)
 	_sprite_preview.position = Vector2(84, 78)
-	_sprite_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite_box.add_child(_sprite_preview)
 	WATER_FX.attach_water_shader(_sprite_preview)
 

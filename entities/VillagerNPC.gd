@@ -64,7 +64,7 @@ func _ready() -> void:
 	_sprite.hframes = 4
 	_sprite.vframes = 22
 	_sprite.scale = Vector2(0.56, 0.56)
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sprite.position = Vector2(0, -13)
 	_sprite.modulate = body_color
 	add_child(_sprite)
