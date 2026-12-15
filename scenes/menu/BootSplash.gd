@@ -2,6 +2,7 @@ extends Control
 ## Pantalla de carga inicial cinematografica al abrir el juego antes del Menu Principal.
 
 const MAIN_MENU_PATH := "res://scenes/menu/MainMenu.tscn"
+const LOGO_TEX := preload("res://assets/sprites/ui/panteon_logo.jpg")
 
 const BOOT_STEPS: Array[String] = [
 	"Despertando el Panteon...",
@@ -63,14 +64,12 @@ func _build_ui() -> void:
 	_logo_box.modulate.a = 0.0
 	v.add_child(_logo_box)
 
-	var title := Label.new()
-	title.text = "PANTEON"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 54)
-	title.add_theme_color_override("font_color", Color("#ffd166"))
-	title.add_theme_color_override("font_outline_color", Color("#05070b"))
-	title.add_theme_constant_override("outline_size", 4)
-	_logo_box.add_child(title)
+	var logo_rect := TextureRect.new()
+	logo_rect.texture = LOGO_TEX
+	logo_rect.custom_minimum_size = Vector2(540, 290)
+	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo_box.add_child(logo_rect)
 
 	var sub := Label.new()
 	sub.text = "MUNDO SIN GUION  •  DIOSES, MORTALES Y CAOS"

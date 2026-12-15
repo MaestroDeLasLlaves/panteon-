@@ -203,19 +203,20 @@ func _build_main_page() -> void:
 
 	var tv := VBoxContainer.new()
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", 4)
+	tv.add_theme_constant_override("separation", 2)
 	title_box.add_child(tv)
 
-	var t_lbl := Label.new()
-	t_lbl.text = "PANTEON"
-	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_lbl(t_lbl, 40, Color("#ffd166"))
-	tv.add_child(t_lbl)
+	var logo_rect := TextureRect.new()
+	logo_rect.texture = load("res://assets/sprites/ui/panteon_logo.jpg")
+	logo_rect.custom_minimum_size = Vector2(260, 72)
+	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tv.add_child(logo_rect)
 
 	var sub_lbl := Label.new()
 	sub_lbl.text = "MUNDO SIN GUION  •  DIOSES, MORTALES Y CAOS"
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_lbl(sub_lbl, 13, Color("#b8c4d9"))
+	_style_lbl(sub_lbl, 12, Color("#b8c4d9"))
 	tv.add_child(sub_lbl)
 
 	# Panel Central: Perfil + Acciones principales (centrado)
