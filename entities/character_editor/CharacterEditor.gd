@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 			_sprite_preview.scale = Vector2(1.45, 1.45)
 			var crow := 8 + (int(floor(_anim_t * 4.0)) % 2) if eff_depth >= 2 else 1 + (int(floor(_walk_frame)) % 2)
 			_sprite_preview.frame_coords = Vector2i(_facing_col, crow)
-		WATER_FX.apply_depth_pose(_sprite_preview, null, eff_depth, _anim_t, true, 78.0, Color.WHITE, is_submerged)
+		WATER_FX.apply_depth_pose_2d(_sprite_preview, null, eff_depth, _anim_t, true, 78.0, Color.WHITE, is_submerged)
 	queue_redraw()
 
 

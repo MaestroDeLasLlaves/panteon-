@@ -941,8 +941,8 @@ func _process(_delta: float) -> void:
 		_update_live_minimap(lp.global_position)
 
 
-func _update_live_minimap(player_pos: Vector2) -> void:
-	var tile_pos := Vector2i(int(floor(player_pos.x / 32.0)), int(floor(player_pos.y / 32.0)))
+func _update_live_minimap(player_pos: Vector3) -> void:
+	var tile_pos := Vector2i(int(floor(player_pos.x)), int(floor(player_pos.z)))
 	if (tile_pos - _last_minimap_tile).length() < 2.0:
 		return
 	_last_minimap_tile = tile_pos
@@ -980,7 +980,7 @@ func _update_live_minimap(player_pos: Vector2) -> void:
 	_minimap_rect.texture = ImageTexture.create_from_image(img)
 
 
-func _get_local_player() -> Node2D:
+func _get_local_player() -> Node3D:
 	var map := get_parent().get_node_or_null("WorldMap") if get_parent() else null
 	return map.get("local_player") if map else null
 

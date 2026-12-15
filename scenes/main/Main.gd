@@ -1,5 +1,5 @@
-extends Node2D
-## Escena raiz que instancia el mundo infinito, la interfaz y la musica ambiental CC0.
+extends Node3D
+## Escena raiz que instancia el mundo 3D infinito, la interfaz y la musica ambiental CC0.
 
 const WORLD_MAP_SCRIPT := preload("res://world/WorldMap.gd")
 const GAME_UI_SCRIPT := preload("res://ui/GameUI.gd")
@@ -7,7 +7,7 @@ const MUSIC_DIRECTOR_SCRIPT := preload("res://world/MusicDirector.gd")
 
 
 func _ready() -> void:
-	var world := Node2D.new()
+	var world := Node3D.new()
 	world.name = "WorldMap"
 	world.set_script(WORLD_MAP_SCRIPT)
 	add_child(world)

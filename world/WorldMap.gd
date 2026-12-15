@@ -1,5 +1,6 @@
-extends Node2D
-## Mundo infinito procedural por chunks con ciclo dia/noche, biomas, construccion y combates.
+extends Node3D
+## Mundo infinito 3D procedural por chunks con ciclo dia/noche en cielo e iluminacion,
+## biomas, agua cel-shaded, construccion, combates y post-procesado diorama Spirit Tracks.
 
 const CHUNK_SCRIPT := preload("res://world/WorldChunk.gd")
 const VILLAGER_SCRIPT := preload("res://entities/VillagerNPC.gd")
@@ -9,90 +10,102 @@ const ZONE_SCRIPT := preload("res://entities/AreaEffectZone.gd")
 const MOB_SCRIPT := preload("res://entities/WildMob.gd")
 const RESOURCE_SCRIPT := preload("res://entities/ResourceNode.gd")
 const SPIRIT_TRACKS_SHADER := preload("res://world/spirit_tracks_camera.gdshader")
+const TOON_3D := preload("res://world/ToonAssets3D.gd")
 
-const CHUNK_SIZE: int = 512
-const LOAD_RADIUS: int = 2 # 5x5 chunks alrededor del jugador
+const CHUNK_SIZE: int = 16
+const LOAD_RADIUS: int = 2 # 5x5 chunks alrededor del jugador (80x80m activos)
 
 var _noise: FastNoiseLite
-var _loaded_chunks: Dictionary = {} # Vector2i -> Node2D
-var _chunk_pool: Array[Node2D] = []
+var _loaded_chunks: Dictionary = {} # Vector2i -> Node3D
+var _chunk_pool: Array[Node3D] = []
 var _last_center_chunk: Vector2i = Vector2i(99999, 99999)
 
-var _chunks_container: Node2D
-var _structures_container: Node2D
-var _effects_container: Node2D
-var _items_container: Node2D
-var _entities_container: Node2D
-var _mobs_container: Node2D
-var _players_container: Node2D
+var _chunks_container: Node3D
+var _structures_container: Node3D
+var _effects_container: Node3D
+var _items_container: Node3D
+var _entities_container: Node3D
+var _mobs_container: Node3D
+var _players_container: Node3D
 
-var _day_night_overlay: ColorRect
+var _world_env: WorldEnvironment
+var _env_res: Environment
+var _sky_mat: ProceduralSkyMaterial
+var _sun_light: DirectionalLight3D
+var _weather_particles: CPUParticles3D
 var _weather_overlay: ColorRect
 var _spirit_fx_overlay: ColorRect
-var _weather_particles: CPUParticles2D
-var _query_circle: CircleShape2D
-var _shape_query: PhysicsShapeQueryParameters2D
+var _query_sphere: SphereShape3D
+var _shape_query: PhysicsShapeQueryParameters3D
 
-var local_player: Node2D = null
+var local_player: Node3D = null
 
 
 func _ready() -> void:
-	AtomicActions.register_world_map(self)
-	y_sort_enabled = true
-
 	_noise = FastNoiseLite.new()
 	_noise.seed = WorldState.world_seed
 	_noise.frequency = 0.015
 
-	_query_circle = CircleShape2D.new()
-	_shape_query = PhysicsShapeQueryParameters2D.new()
+	_query_sphere = SphereShape3D.new()
+	_query_sphere.radius = 0.30
+	_shape_query = PhysicsShapeQueryParameters3D.new()
 	_shape_query.collision_mask = 1
-	_shape_query.collide_with_bodies = true
-	_shape_query.collide_with_areas = false
 
-	_chunks_container = Node2D.new()
+	_setup_environment_and_lights()
+
+	_chunks_container = Node3D.new()
 	_chunks_container.name = "Chunks"
-	_chunks_container.y_sort_enabled = true
 	add_child(_chunks_container)
 
-	_structures_container = Node2D.new()
+	_structures_container = Node3D.new()
 	_structures_container.name = "Structures"
-	_structures_container.y_sort_enabled = true
 	add_child(_structures_container)
 
-	_effects_container = Node2D.new()
+	_effects_container = Node3D.new()
 	_effects_container.name = "Effects"
 	add_child(_effects_container)
 
-	_items_container = Node2D.new()
+	_items_container = Node3D.new()
 	_items_container.name = "Items"
-	_items_container.y_sort_enabled = true
 	add_child(_items_container)
 
-	_entities_container = Node2D.new()
+	_entities_container = Node3D.new()
 	_entities_container.name = "Entities"
-	_entities_container.y_sort_enabled = true
 	add_child(_entities_container)
 
-	_mobs_container = Node2D.new()
+	_mobs_container = Node3D.new()
 	_mobs_container.name = "Mobs"
-	_mobs_container.y_sort_enabled = true
 	add_child(_mobs_container)
 
-	_players_container = Node2D.new()
+	_players_container = Node3D.new()
 	_players_container.name = "Players"
-	_players_container.y_sort_enabled = true
 	add_child(_players_container)
+
+	# Particulas de clima en 3D siguiendo al jugador
+	_weather_particles = CPUParticles3D.new()
+	_weather_particles.emitting = false
+	_weather_particles.amount = 220
+	_weather_particles.lifetime = 1.4
+	_weather_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_weather_particles.emission_box_extents = Vector3(14.0, 1.0, 14.0)
+	_weather_particles.direction = Vector3(-0.18, -1.0, 0.08)
+	_weather_particles.spread = 8.0
+	_weather_particles.gravity = Vector3.ZERO
+	_weather_particles.initial_velocity_min = 9.0
+	_weather_particles.initial_velocity_max = 13.0
+	var wm := BoxMesh.new()
+	wm.size = Vector3(0.035, 0.32, 0.035)
+	var wmat := StandardMaterial3D.new()
+	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wmat.vertex_color_use_as_albedo = true
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.material = wmat
+	_weather_particles.mesh = wm
+	add_child(_weather_particles)
 
 	var canvas_fx := CanvasLayer.new()
 	canvas_fx.layer = 2
 	add_child(canvas_fx)
-
-	_day_night_overlay = ColorRect.new()
-	_day_night_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_day_night_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_day_night_overlay.color = Color(0, 0, 0, 0)
-	canvas_fx.add_child(_day_night_overlay)
 
 	_weather_overlay = ColorRect.new()
 	_weather_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -105,69 +118,116 @@ func _ready() -> void:
 	_spirit_fx_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fx_mat := ShaderMaterial.new()
 	fx_mat.shader = SPIRIT_TRACKS_SHADER
+	fx_mat.set_shader_parameter("tilt_blur_strength", 0.45)
 	_spirit_fx_overlay.material = fx_mat
 	canvas_fx.add_child(_spirit_fx_overlay)
 
-	_weather_particles = CPUParticles2D.new()
-	_weather_particles.position = Vector2(640, -20)
-	_weather_particles.emitting = false
-	_weather_particles.amount = 180
-	_weather_particles.lifetime = 1.6
-	_weather_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	_weather_particles.emission_rect_extents = Vector2(720, 10)
-	_weather_particles.direction = Vector2(-0.25, 1.0)
-	_weather_particles.spread = 8.0
-	_weather_particles.gravity = Vector2(0, 0)
-	_weather_particles.initial_velocity_min = 380.0
-	_weather_particles.initial_velocity_max = 520.0
-	_weather_particles.scale_amount_min = 2.0
-	_weather_particles.scale_amount_max = 4.0
-	canvas_fx.add_child(_weather_particles)
-
 	_spawn_initial_village()
-	_update_chunks(Vector2(256, 256))
+	_update_chunks(Vector3(8.0, 0.0, 8.0))
 
 	NetworkManager.players_updated.connect(_sync_player_avatars)
 	_sync_player_avatars(NetworkManager.players)
 
 
+func _setup_environment_and_lights() -> void:
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.sky_top_color = Color("#3b8eea")
+	_sky_mat.sky_horizon_color = Color("#b8e1ff")
+	_sky_mat.ground_bottom_color = Color("#2d6a4f")
+	_sky_mat.ground_horizon_color = Color("#95d5b2")
+
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+
+	_env_res = Environment.new()
+	_env_res.background_mode = Environment.BG_SKY
+	_env_res.sky = sky
+	_env_res.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_env_res.ambient_light_energy = 0.72
+	_env_res.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env_res.fog_enabled = true
+	_env_res.fog_light_color = Color("#bfe6ff")
+	_env_res.fog_density = 0.0085
+
+	_world_env = WorldEnvironment.new()
+	_world_env.environment = _env_res
+	add_child(_world_env)
+
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
+	_sun_light.light_color = Color("#fff4d6")
+	_sun_light.light_energy = 1.25
+	_sun_light.shadow_enabled = true
+	_sun_light.shadow_bias = 0.03
+	_sun_light.directional_shadow_max_distance = 62.0
+	add_child(_sun_light)
+
+
 func _process(_delta: float) -> void:
 	if local_player:
 		_update_chunks(local_player.position)
-	_update_day_night_tint()
+		if _weather_particles:
+			_weather_particles.position = local_player.position + Vector3(0.0, 9.5, 0.0)
+	_update_day_night_lighting()
 
 
-func _update_day_night_tint() -> void:
+func _update_day_night_lighting() -> void:
 	var h := WorldState.time_of_day
 	var night_alpha := 0.0
 	if h >= 19.0:
-		night_alpha = clampf((h - 19.0) / 3.0 * 0.45, 0.0, 0.45)
+		night_alpha = clampf((h - 19.0) / 3.0, 0.0, 1.0)
 	elif h < 5.0:
-		night_alpha = 0.45
+		night_alpha = 1.0
 	elif h < 7.5:
-		night_alpha = clampf((7.5 - h) / 2.5 * 0.45, 0.0, 0.45)
-	_day_night_overlay.color = Color(0.03, 0.05, 0.16, night_alpha)
+		night_alpha = clampf((7.5 - h) / 2.5, 0.0, 1.0)
+
+	var is_golden := (h >= 5.5 and h <= 8.5) or (h >= 17.0 and h <= 20.0)
+	if _sun_light:
+		var sun_pitch := lerpf(-22.0, -58.0, clampf(1.0 - night_alpha, 0.0, 1.0))
+		_sun_light.rotation_degrees = Vector3(sun_pitch, 28.0 + (h - 12.0) * 6.0, 0.0)
+		if night_alpha > 0.45:
+			_sun_light.light_color = Color("#8fb3ff")
+			_sun_light.light_energy = 0.55
+		elif is_golden:
+			_sun_light.light_color = Color("#ffbe76")
+			_sun_light.light_energy = 1.15
+		else:
+			_sun_light.light_color = Color("#fff6dc")
+			_sun_light.light_energy = 1.28
+
+	if _sky_mat and _env_res:
+		var day_top := Color("#3b8eea")
+		var day_hor := Color("#c6eaff")
+		var night_top := Color("#0b132b")
+		var night_hor := Color("#1c2541")
+		var t_col := day_top.lerp(night_top, night_alpha)
+		var h_col := day_hor.lerp(night_hor, night_alpha)
+		if is_golden and night_alpha < 0.7:
+			h_col = h_col.lerp(Color("#ffd180"), 0.55)
+		_sky_mat.sky_top_color = t_col
+		_sky_mat.sky_horizon_color = h_col
+		_env_res.ambient_light_energy = lerpf(0.75, 0.34, night_alpha)
+		_env_res.fog_light_color = h_col
 
 	if _spirit_fx_overlay and _spirit_fx_overlay.material is ShaderMaterial:
 		var mat := _spirit_fx_overlay.material as ShaderMaterial
-		var is_golden_hour := (h >= 5.5 and h <= 8.5) or (h >= 17.0 and h <= 20.0)
-		var target_warmth := -0.14 if night_alpha > 0.22 else (0.24 if is_golden_hour else 0.14)
-		var target_beams := 0.02 if night_alpha > 0.22 else (0.14 if is_golden_hour else 0.10)
-		var target_sat := 1.16
-		var target_vig := 0.30 if night_alpha > 0.22 else 0.22
+		var target_warmth := -0.10 if night_alpha > 0.45 else (0.20 if is_golden else 0.10)
+		var target_beams := 0.02 if night_alpha > 0.45 else (0.12 if is_golden else 0.07)
+		var target_sat := 1.14
+		var target_vig := 0.28 if night_alpha > 0.45 else 0.20
 		if WorldState.current_weather in ["lluvia", "tormenta", "eclipse"]:
-			target_beams = 0.02
+			target_beams = 0.01
 			target_sat = 1.02
-			target_warmth -= 0.08
+			target_warmth -= 0.06
 		mat.set_shader_parameter("warmth", target_warmth)
 		mat.set_shader_parameter("sunbeams", target_beams)
 		mat.set_shader_parameter("saturation", target_sat)
 		mat.set_shader_parameter("vignette_strength", target_vig)
 
 
-func _update_chunks(center_pos: Vector2) -> void:
+func _update_chunks(center_pos: Vector3) -> void:
 	var cx := int(floor(center_pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(center_pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(center_pos.z / float(CHUNK_SIZE)))
 	var center_coord := Vector2i(cx, cy)
 	if center_coord == _last_center_chunk:
 		return
@@ -179,12 +239,12 @@ func _update_chunks(center_pos: Vector2) -> void:
 			var c := Vector2i(cx + dx, cy + dy)
 			needed[c] = true
 			if not _loaded_chunks.has(c):
-				var chunk: Node2D
+				var chunk: Node3D
 				if _chunk_pool.size() > 0:
 					chunk = _chunk_pool.pop_back()
 					chunk.visible = true
 				else:
-					chunk = Node2D.new()
+					chunk = Node3D.new()
 					chunk.set_script(CHUNK_SCRIPT)
 					_chunks_container.add_child(chunk)
 				chunk.generate(c, _noise, _mobs_container, MOB_SCRIPT)
@@ -192,12 +252,11 @@ func _update_chunks(center_pos: Vector2) -> void:
 			else:
 				_loaded_chunks[c].visible = true
 
-	# Culling fuera de pantalla y reciclaje al pool
 	for c in _loaded_chunks.keys():
 		if not needed.has(c):
 			var dist := Vector2(c - center_coord).length()
 			if dist > float(LOAD_RADIUS + 2):
-				var old_chunk: Node2D = _loaded_chunks[c]
+				var old_chunk: Node3D = _loaded_chunks[c]
 				old_chunk.visible = false
 				_chunk_pool.append(old_chunk)
 				_loaded_chunks.erase(c)
@@ -205,9 +264,9 @@ func _update_chunks(center_pos: Vector2) -> void:
 				_loaded_chunks[c].visible = false
 
 
-func get_biome_at(pos: Vector2) -> String:
+func get_biome_at(pos: Vector3) -> String:
 	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
 		var chunk = _loaded_chunks[c]
@@ -217,9 +276,9 @@ func get_biome_at(pos: Vector2) -> String:
 	return "Desconocido"
 
 
-func is_near_water(pos: Vector2) -> bool:
+func is_near_water(pos: Vector3) -> bool:
 	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
 		var chunk = _loaded_chunks[c]
@@ -228,9 +287,9 @@ func is_near_water(pos: Vector2) -> bool:
 	return false
 
 
-func get_water_depth_at(pos: Vector2) -> int:
+func get_water_depth_at(pos: Vector3) -> int:
 	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
 		var chunk = _loaded_chunks[c]
@@ -239,9 +298,9 @@ func get_water_depth_at(pos: Vector2) -> int:
 	return 0
 
 
-func is_climbable_at(pos: Vector2) -> bool:
+func is_climbable_at(pos: Vector3) -> bool:
 	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
 		var chunk = _loaded_chunks[c]
@@ -250,9 +309,9 @@ func is_climbable_at(pos: Vector2) -> bool:
 	return false
 
 
-func is_bridge_at(pos: Vector2) -> bool:
+func is_bridge_at(pos: Vector3) -> bool:
 	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
 		var chunk = _loaded_chunks[c]
@@ -261,9 +320,9 @@ func is_bridge_at(pos: Vector2) -> bool:
 	return false
 
 
-func get_elevation_at(pos: Vector2) -> int:
+func get_elevation_at(pos: Vector3) -> int:
 	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
-	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
 	var c := Vector2i(cx, cy)
 	if _loaded_chunks.has(c):
 		var chunk = _loaded_chunks[c]
@@ -272,13 +331,25 @@ func get_elevation_at(pos: Vector2) -> int:
 	return 2
 
 
-func _is_phys_blocked(world_pos: Vector2, radius: float, push_dir_x: float = 0.0) -> bool:
-	if _query_circle == null or not is_inside_tree():
+func get_ground_y_at(pos: Vector3) -> float:
+	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.z / float(CHUNK_SIZE)))
+	var c := Vector2i(cx, cy)
+	if _loaded_chunks.has(c):
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("get_ground_y_at"):
+			return chunk.get_ground_y_at(pos - chunk.position)
+	return 0.0
+
+
+func _is_phys_blocked(world_pos: Vector3, radius: float, push_dir_x: float = 0.0) -> bool:
+	if _query_sphere == null or not is_inside_tree():
 		return false
-	_query_circle.radius = radius
-	_shape_query.shape = _query_circle
-	_shape_query.transform = Transform2D(0.0, world_pos)
-	var hits := get_world_2d().direct_space_state.intersect_shape(_shape_query, 1)
+	var gy := get_ground_y_at(world_pos)
+	_query_sphere.radius = radius
+	_shape_query.shape = _query_sphere
+	_shape_query.transform = Transform3D(Basis.IDENTITY, Vector3(world_pos.x, gy + 0.65, world_pos.z))
+	var hits := get_world_3d().direct_space_state.intersect_shape(_shape_query, 1)
 	if not hits.is_empty() and absf(push_dir_x) > 0.01:
 		var col_node := hits[0].get("collider") as Node
 		if col_node and col_node.get_parent() and col_node.get_parent().has_method("trigger_rustle"):
@@ -289,7 +360,7 @@ func _is_phys_blocked(world_pos: Vector2, radius: float, push_dir_x: float = 0.0
 	return not hits.is_empty()
 
 
-func _can_traverse_step(from_pos: Vector2, to_pos: Vector2) -> bool:
+func _can_traverse_step(from_pos: Vector3, to_pos: Vector3) -> bool:
 	var e_from := get_elevation_at(from_pos)
 	var e_to := get_elevation_at(to_pos)
 	if e_from <= 2 and e_to <= 2:
@@ -299,66 +370,68 @@ func _can_traverse_step(from_pos: Vector2, to_pos: Vector2) -> bool:
 	return is_climbable_at(from_pos) or is_climbable_at(to_pos) or is_bridge_at(from_pos) or is_bridge_at(to_pos)
 
 
-func move_entity_with_collision(entity: Node2D, delta_pos: Vector2, radius: float = 10.0, ignore_collision: bool = false) -> Vector2:
-	if ignore_collision or delta_pos == Vector2.ZERO:
-		entity.position += delta_pos
-		return delta_pos
+func move_entity_with_collision(entity: Node3D, delta_xz: Vector3, radius: float = 0.30, ignore_collision: bool = false) -> Vector3:
+	if ignore_collision or (absf(delta_xz.x) < 0.0001 and absf(delta_xz.z) < 0.0001):
+		entity.position.x += delta_xz.x
+		entity.position.z += delta_xz.z
+		return delta_xz
 
 	var start := entity.position
 	var cur := start
 	var already_stuck := _is_phys_blocked(start, radius)
 
-	if absf(delta_pos.x) > 0.0001:
-		var try_x := cur + Vector2(delta_pos.x, 0.0)
-		if _can_traverse_step(cur, try_x) and (already_stuck or not _is_phys_blocked(try_x, radius, delta_pos.x)):
+	if absf(delta_xz.x) > 0.0001:
+		var try_x := cur + Vector3(delta_xz.x, 0.0, 0.0)
+		if _can_traverse_step(cur, try_x) and (already_stuck or not _is_phys_blocked(try_x, radius, delta_xz.x)):
 			cur = try_x
 
-	if absf(delta_pos.y) > 0.0001:
-		var try_y := cur + Vector2(0.0, delta_pos.y)
-		if _can_traverse_step(cur, try_y) and (already_stuck or not _is_phys_blocked(try_y, radius, delta_pos.x)):
-			cur = try_y
+	if absf(delta_xz.z) > 0.0001:
+		var try_z := cur + Vector3(0.0, 0.0, delta_xz.z)
+		if _can_traverse_step(cur, try_z) and (already_stuck or not _is_phys_blocked(try_z, radius, delta_xz.x)):
+			cur = try_z
 
-	entity.position = cur
+	entity.position.x = cur.x
+	entity.position.z = cur.z
 	return cur - start
 
 
-func is_near_campfire(pos: Vector2) -> bool:
+func is_near_campfire(pos: Vector3) -> bool:
 	for st in _structures_container.get_children():
-		var st_node := st as Node2D
-		if st_node and st_node.get("kind") == "fogata" and st_node.global_position.distance_to(pos) <= 130.0:
-			return true
+		var st_node := st as Node3D
+		if st_node and st_node.get("kind") == "fogata":
+			var d := Vector2(st_node.global_position.x - pos.x, st_node.global_position.z - pos.z).length()
+			if d <= 4.0:
+				return true
 	return false
 
 
-func is_in_blind_zone(pos: Vector2) -> bool:
-	return Rect2(20, 360, 130, 130).has_point(pos)
+func is_in_blind_zone(pos: Vector3) -> bool:
+	return Rect2(1.0, 11.0, 3.8, 3.8).has_point(Vector2(pos.x, pos.z))
 
 
-func get_station_at(pos: Vector2) -> String:
+func get_station_at(pos: Vector3) -> String:
 	if is_in_blind_zone(pos):
 		return "Velo de Hierro"
 	return get_biome_at(pos)
 
 
-func place_structure(kind: String, world_pos: Vector2) -> void:
-	var st := Node2D.new()
+func place_structure(kind: String, world_pos: Vector3) -> void:
+	var st := Node3D.new()
 	st.set_script(RESOURCE_SCRIPT)
 	st.setup(kind)
-	st.position = world_pos
+	st.position = Vector3(world_pos.x, get_ground_y_at(world_pos), world_pos.z)
 	_structures_container.add_child(st)
 
 
 func _spawn_initial_village() -> void:
 	for i in range(10):
-		var villager := Node2D.new()
+		var villager := Node3D.new()
 		villager.set_script(VILLAGER_SCRIPT)
-		# 8 habitantes de Aldea Central (ropa compartida + rasgos unicos) + 2 viajeros de Aldea Libre (ropa libre)
 		villager.set("village_id", 4 if i >= 8 else 0)
-		# Spawnear en la plaza y caminos centrales (evitando las casas)
 		if i % 2 == 0:
-			villager.position = Vector2(randf_range(228, 284), randf_range(160, 360))
+			villager.position = Vector3(randf_range(7.0, 9.0), 0.0, randf_range(5.0, 11.5))
 		else:
-			villager.position = Vector2(randf_range(140, 380), randf_range(232, 282))
+			villager.position = Vector3(randf_range(4.5, 11.8), 0.0, randf_range(7.2, 8.8))
 		villager.name = "Aldeano_%d" % (i + 1)
 		_entities_container.add_child(villager)
 
@@ -381,14 +454,14 @@ func _sync_player_avatars(players_dict: Dictionary) -> void:
 		var existing := _players_container.get_node_or_null(node_name)
 		var p_data: Dictionary = players_dict[pid]
 		if existing == null:
-			var avatar := Node2D.new()
+			var avatar := Node3D.new()
 			avatar.name = node_name
 			avatar.set_script(PLAYER_SCRIPT)
 			avatar.set("peer_id", int(pid))
 			avatar.set("player_name", str(p_data.get("name", "Jugador")))
 			avatar.set("role", int(p_data.get("role", WorldState.Role.MORTAL)))
 			avatar.set("is_local_player", int(pid) == my_id)
-			avatar.position = Vector2(256 + randf_range(-40, 40), 256 + randf_range(-40, 40))
+			avatar.position = Vector3(8.0 + randf_range(-1.2, 1.2), 0.0, 8.0 + randf_range(-1.2, 1.2))
 			_players_container.add_child(avatar)
 			if int(pid) == my_id:
 				local_player = avatar
@@ -401,68 +474,72 @@ func apply_weather(clima: String) -> void:
 	_weather_particles.emitting = false
 	match clima:
 		"lluvia":
-			_weather_overlay.color = Color(0.08, 0.18, 0.45, 0.25)
-			_weather_particles.color = Color(0.6, 0.8, 1.0, 0.7)
-			_weather_particles.initial_velocity_min = 420.0
-			_weather_particles.initial_velocity_max = 560.0
+			_weather_overlay.color = Color(0.08, 0.18, 0.45, 0.14)
+			_weather_particles.color = Color(0.65, 0.85, 1.0, 0.78)
+			_weather_particles.initial_velocity_min = 10.0
+			_weather_particles.initial_velocity_max = 14.0
 			_weather_particles.emitting = true
 		"tormenta":
-			_weather_overlay.color = Color(0.04, 0.05, 0.14, 0.45)
-			_weather_particles.color = Color(0.7, 0.85, 1.0, 0.85)
-			_weather_particles.initial_velocity_min = 520.0
-			_weather_particles.initial_velocity_max = 680.0
+			_weather_overlay.color = Color(0.04, 0.05, 0.14, 0.30)
+			_weather_particles.color = Color(0.75, 0.90, 1.0, 0.90)
+			_weather_particles.initial_velocity_min = 13.0
+			_weather_particles.initial_velocity_max = 17.0
 			_weather_particles.emitting = true
 		"lluvia_acida":
-			_weather_overlay.color = Color(0.12, 0.55, 0.12, 0.26)
-			_weather_particles.color = Color(0.45, 1.0, 0.3, 0.8)
-			_weather_particles.initial_velocity_min = 380.0
-			_weather_particles.initial_velocity_max = 480.0
+			_weather_overlay.color = Color(0.12, 0.55, 0.12, 0.16)
+			_weather_particles.color = Color(0.45, 1.0, 0.3, 0.82)
+			_weather_particles.initial_velocity_min = 9.0
+			_weather_particles.initial_velocity_max = 12.0
 			_weather_particles.emitting = true
 		"nieve":
-			_weather_overlay.color = Color(0.75, 0.85, 1.0, 0.22)
-			_weather_particles.color = Color(1.0, 1.0, 1.0, 0.85)
-			_weather_particles.initial_velocity_min = 90.0
-			_weather_particles.initial_velocity_max = 150.0
+			_weather_overlay.color = Color(0.75, 0.85, 1.0, 0.12)
+			_weather_particles.color = Color(1.0, 1.0, 1.0, 0.90)
+			_weather_particles.initial_velocity_min = 2.5
+			_weather_particles.initial_velocity_max = 4.2
 			_weather_particles.emitting = true
 		"eclipse":
-			_weather_overlay.color = Color(0.04, 0.0, 0.08, 0.62)
+			_weather_overlay.color = Color(0.04, 0.0, 0.08, 0.52)
 		_:
 			_weather_overlay.color = Color(0, 0, 0, 0)
 
 
 func spawn_custom_entity(entity_name: String, count: int, hex_color: String) -> void:
-	var base := local_player.position if local_player else Vector2(256, 256)
+	var base := local_player.position if local_player else Vector3(8.0, 0.0, 8.0)
 	var clamped_count := clampi(count, 1, 15)
 	var col := Color.from_string(hex_color, Color.WHITE)
 	for i in range(clamped_count):
-		var mob := Node2D.new()
+		var mob := Node3D.new()
 		mob.set_script(VILLAGER_SCRIPT)
 		mob.set("entity_label", entity_name)
 		mob.set("body_color", col)
-		mob.position = base + Vector2(randf_range(-180, 180), randf_range(-180, 180))
+		var p := base + Vector3(randf_range(-5.5, 5.5), 0.0, randf_range(-5.5, 5.5))
+		p.y = get_ground_y_at(p)
+		mob.position = p
 		_entities_container.add_child(mob)
 
 
 func spawn_world_item(item_name: String, item_effect: String, hex_color: String) -> void:
-	var base := local_player.position if local_player else Vector2(256, 256)
-	var item := Node2D.new()
+	var base := local_player.position if local_player else Vector3(8.0, 0.0, 8.0)
+	var item := Node3D.new()
 	item.set_script(ITEM_SCRIPT)
 	item.set("item_name", item_name)
 	item.set("item_effect", item_effect)
 	item.set("item_color", Color.from_string(hex_color, Color("#ffd166")))
-	item.position = base + Vector2(randf_range(-90, 90), randf_range(-90, 90))
+	var p := base + Vector3(randf_range(-2.8, 2.8), 0.0, randf_range(-2.8, 2.8))
+	p.y = get_ground_y_at(p)
+	item.position = p
 	_items_container.add_child(item)
 
 
 func spawn_area_effect(effect_type: String, radius: float, duration: float, intensity: int, _zone_name: String) -> void:
-	var base := local_player.position if local_player else Vector2(256, 256)
-	var zone := Node2D.new()
+	var base := local_player.position if local_player else Vector3(8.0, 0.0, 8.0)
+	var zone := Node3D.new()
 	zone.set_script(ZONE_SCRIPT)
 	zone.set("effect_type", effect_type)
-	zone.set("radius", clampf(radius, 40.0, 260.0))
+	zone.set("radius", radius)
 	zone.set("duration", clampf(duration, 3.0, 40.0))
 	zone.set("intensity", clampi(intensity, 1, 35))
-	zone.position = base
+	zone.position = Vector3(base.x, get_ground_y_at(base), base.z)
 	_effects_container.add_child(zone)
 
 
