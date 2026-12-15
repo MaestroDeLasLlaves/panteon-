@@ -421,7 +421,8 @@ func _update_sprite_animation(delta: float) -> void:
 	var is_climbing := (_water_depth == 0 and WATER_FX.query_is_climbable(self))
 	var is_submerged := (_water_depth >= 3 and Input.is_key_pressed(KEY_CTRL))
 	var is_airborne := (_jump_y > 0.08)
-	_weapon_sprite.visible = (_water_depth < 3 and not is_climbing and not _is_defending) or _attack_swing > 0.0
+	# Durante el ataque, el spritesheet ya dibuja el arma en mano; ocultar _weapon_sprite evita doble espada
+	_weapon_sprite.visible = (_water_depth < 3 and not is_climbing and not _is_defending and _attack_swing <= 0.0)
 	if _shield_sprite:
 		_shield_sprite.visible = _is_defending and _attack_swing <= 0.0 and _water_depth < 3
 
