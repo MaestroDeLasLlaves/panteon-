@@ -2,6 +2,7 @@ extends Node3D
 ## Recurso recolectable o estructura construida en 3D cel-shaded estilo Spirit Tracks.
 
 const TOON_3D := preload("res://world/ToonAssets3D.gd")
+const QUAT := preload("res://world/QuaterniusCatalog.gd")
 
 var kind: String = "arbol"
 var max_hp: int = 30
@@ -82,33 +83,23 @@ func _rebuild_visual_and_collider() -> void:
 
 	match kind:
 		"arbol":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.14, 0.22, 1.0, 8), TOON_3D.mat("tree_trunk", Color("#6b4423"), 0.88), Vector3(0, 0.50, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.76, 1.05), TOON_3D.mat("tree_oak", Color("#479a44"), 0.85), Vector3(0, 1.32, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.54, 0.72), TOON_3D.mat("tree_oak_hi", Color("#5cb852"), 0.85), Vector3(0.24, 1.65, 0.16))
+			var tree_k := "Tree_1" if (int(position.x + position.z) % 2 == 0) else "Tree_2"
+			_visual_root.add_child(QUAT.spawn_nature(tree_k))
 		"pino":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.12, 0.20, 0.9, 8), TOON_3D.mat("tree_trunk", Color("#6b4423"), 0.88), Vector3(0, 0.45, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.04, 0.76, 1.1, 8), TOON_3D.mat("tree_pine", Color("#2d6a4f"), 0.86), Vector3(0, 1.15, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.02, 0.56, 0.95, 8), TOON_3D.mat("tree_pine2", Color("#3b825e"), 0.86), Vector3(0, 1.75, 0))
+			_visual_root.add_child(QUAT.spawn_nature("PineTree"))
 		"pino_nevado":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.12, 0.20, 0.9, 8), TOON_3D.mat("tree_trunk", Color("#6b4423"), 0.88), Vector3(0, 0.45, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.04, 0.76, 1.1, 8), TOON_3D.mat("tree_pine", Color("#2d6a4f"), 0.86), Vector3(0, 1.15, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.02, 0.58, 0.95, 8), TOON_3D.mat("tree_snow", Color("#ebf5fb"), 0.82), Vector3(0, 1.75, 0))
+			_visual_root.add_child(QUAT.spawn_nature("PineTree", Color("#dbeeff")))
 		"manglar":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.16, 0.28, 1.0, 8), TOON_3D.mat("tree_swamp_bark", Color("#4e4235"), 0.90), Vector3(0, 0.50, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.74, 0.88), TOON_3D.mat("tree_manglar", Color("#386641"), 0.88), Vector3(0, 1.25, 0))
+			_visual_root.add_child(QUAT.spawn_nature("Tree_2", Color("#6c8e68")))
 		"cipres":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.10, 0.18, 0.7, 8), TOON_3D.mat("tree_trunk", Color("#6b4423"), 0.88), Vector3(0, 0.35, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.18, 0.42, 1.9, 8), TOON_3D.mat("tree_cypress", Color("#2b5841"), 0.86), Vector3(0, 1.45, 0))
+			_visual_root.add_child(QUAT.spawn_nature("PineTree", Color("#3b6e5c")))
 		"arbol_seco":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.10, 0.20, 1.35, 7), TOON_3D.mat("tree_dry", Color("#7f6750"), 0.90), Vector3(0, 0.67, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.05, 0.09, 0.65, 6), TOON_3D.mat("tree_dry", Color("#7f6750"), 0.90), Vector3(0.24, 1.15, 0), Vector3(0, 0, -45))
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.05, 0.09, 0.55, 6), TOON_3D.mat("tree_dry", Color("#7f6750"), 0.90), Vector3(-0.22, 1.28, 0.1), Vector3(15, 0, 40))
+			_visual_root.add_child(QUAT.spawn_nature("Tree_1", Color("#a98a64")))
 		"roca":
-			var rock := TOON_3D.build_boulder(false, 0.95)
-			_visual_root.add_child(rock)
+			var rk := "Rock_1" if (int(position.x) % 2 == 0) else "Rock_2"
+			_visual_root.add_child(QUAT.spawn_nature(rk))
 		"oro":
-			var brock := TOON_3D.build_boulder(false, 0.95)
-			_visual_root.add_child(brock)
+			_visual_root.add_child(QUAT.spawn_nature("Rock_1", Color("#d6be86")))
 			var m_gold := TOON_3D.mat("ore_gold", Color("#ffd166"), 0.28, 0.75)
 			TOON_3D._add_part(_visual_root, TOON_3D._box_mesh(Vector3(0.24, 0.24, 0.24)), m_gold, Vector3(0.22, 0.48, 0.18), Vector3(20, 35, 15))
 			TOON_3D._add_part(_visual_root, TOON_3D._box_mesh(Vector3(0.18, 0.18, 0.18)), m_gold, Vector3(-0.20, 0.36, 0.26), Vector3(-15, 12, 30))
@@ -118,14 +109,14 @@ func _rebuild_visual_and_collider() -> void:
 			for bpos in [Vector3(0.22, 0.36, 0.28), Vector3(-0.20, 0.42, 0.24), Vector3(0.05, 0.48, -0.25)]:
 				TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.09, 0.10), m_ber, bpos, Vector3.ZERO, false)
 		"altar":
-			TOON_3D._add_part(_visual_root, TOON_3D._box_mesh(Vector3(0.92, 0.65, 0.92)), TOON_3D.mat("altar_stone", Color("#7c878e"), 0.86), Vector3(0, 0.32, 0))
-			var orb := TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.22, 0.32), TOON_3D.mat("altar_orb", Color("#c77dff"), 0.2, 1.4), Vector3(0, 0.92, 0), Vector3.ZERO, false)
+			_visual_root.add_child(QUAT.spawn_village("Temple_Altar"))
+			var orb := TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.22, 0.32), TOON_3D.mat("altar_orb", Color("#c77dff"), 0.2, 1.4), Vector3(0, 1.25, 0), Vector3.ZERO, false)
 			_flame_mesh = orb
 			_fire_light = OmniLight3D.new()
 			_fire_light.light_color = Color("#d7a1ff")
 			_fire_light.light_energy = 1.4
 			_fire_light.omni_range = 4.5
-			_fire_light.position = Vector3(0, 1.0, 0)
+			_fire_light.position = Vector3(0, 1.3, 0)
 			_visual_root.add_child(_fire_light)
 		"fogata":
 			var m_log := TOON_3D.mat("tree_trunk", Color("#6b4423"), 0.88)
@@ -139,11 +130,10 @@ func _rebuild_visual_and_collider() -> void:
 			_fire_light.position = Vector3(0, 0.65, 0)
 			_visual_root.add_child(_fire_light)
 		"muro":
-			TOON_3D._add_part(_visual_root, TOON_3D._box_mesh(Vector3(0.95, 1.05, 0.95)), TOON_3D.mat("wall_wood", Color("#9c6644"), 0.86), Vector3(0, 0.52, 0))
-			TOON_3D._add_part(_visual_root, TOON_3D._box_mesh(Vector3(1.02, 0.16, 1.02)), TOON_3D.mat("wall_stone", Color("#7d8597"), 0.88), Vector3(0, 1.02, 0))
+			_visual_root.add_child(QUAT.spawn_village("Wall"))
 		"torreta":
-			TOON_3D._add_part(_visual_root, TOON_3D._cyl_mesh(0.36, 0.44, 1.1, 8), TOON_3D.mat("turret_base", Color("#6c757d"), 0.85), Vector3(0, 0.55, 0))
-			_flame_mesh = TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.24, 0.32), TOON_3D.mat("turret_gem", Color("#ffb703"), 0.25, 1.5), Vector3(0, 1.28, 0), Vector3.ZERO, false)
+			_visual_root.add_child(QUAT.spawn_village("WatchTower"))
+			_flame_mesh = TOON_3D._add_part(_visual_root, TOON_3D._sphere_mesh(0.20, 0.28), TOON_3D.mat("turret_gem", Color("#ffb703"), 0.25, 1.5), Vector3(0, 1.95, 0), Vector3.ZERO, false)
 
 	if kind == "bayas":
 		return

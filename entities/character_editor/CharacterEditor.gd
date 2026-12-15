@@ -1,77 +1,71 @@
 extends Control
-## Editor de Personajes Modular (Retrato 64x64 + Spritesheet 64x80 4-dir + Regla estricta max 2 prendas + Vista Agua/Fauna).
+## Estudio 3D de Creacion de Personaje (modelos Quaternius cel-shaded con animaciones,
+## paleta personalizable en tiempo real, visor de fauna 3D y guardado para partida).
 
 const GENETICS := preload("res://entities/character_editor/CharacterGenetics.gd")
-const COMPOSER := preload("res://entities/character_editor/CharacterComposer.gd")
-const WATER_FX := preload("res://entities/WaterFXHelper.gd")
-
-const TEX_PIG  := preload("res://assets/sprites/characters/pig_hd.png")
-const TEX_WOLF := preload("res://assets/sprites/characters/wolf_hd.png")
-const TEX_DEER := preload("res://assets/sprites/characters/deer_hd.png")
-const TEX_BIRD := preload("res://assets/sprites/characters/bird_hd.png")
+const QUAT := preload("res://world/QuaterniusCatalog.gd")
 
 const SKIN_NAMES := ["Claro", "Melocoton", "Bronceado", "Canela", "Oscuro", "Oliva"]
 const HAIR_COLOR_NAMES := ["Castano", "Negro", "Pelirrojo", "Rubio", "Plata", "Indigo"]
 const EYE_COLOR_NAMES := ["Avellana", "Ambar", "Esmeralda", "Zafiro", "Celeste", "Amatista"]
+const CLOTH_COLOR_NAMES := ["Cuero", "Marfil", "Bosque", "Arena", "Zafiro", "Carmesi"]
 
 var genetics: Dictionary = GENETICS.create_default()
 var locks: Dictionary = {
 	"identidad": false,
 	"cuerpo": false,
-	"craneo": false,
-	"ojos": false,
-	"rasgos": false,
 	"cabello_piel": false,
 	"vestimenta": false,
 }
 
-var _env_depth: int = 0 # 0=Tierra, 1=Orilla, 2=Cintura, 3=Nadando, 4=Buceo
-var _preview_entity: String = "pj" # pj, pig, wolf, deer, bird
-var _facing_col: int = 0
-var _anim_t: float = 0.0
-var _walk_frame: float = 0.0
+var _env_depth: int = 0 # 0=Tierra, 1=Orilla, 2=Agua
+var _preview_entity: String = "pj" # pj, Cerdo, Lobo, Ciervo, Ave, Slime, Golem
+var _anim_mode: String = "Idle"
+var _target_yaw: float = 0.0
+var _auto_spin: bool = true
 
-var _portrait_rect: TextureRect
-var _sprite_preview: Sprite2D
-var _water_bg: ColorRect
+var _viewport: SubViewport
+var _stage_root: Node3D
+var _model_holder: Node3D
+var _pedestal_mat: StandardMaterial3D
+var _model_inst: Node3D
+var _anim_player: AnimationPlayer
+
+var _name_input: LineEdit
+var _model_lbl: Label
 var _status_label: Label
 var _cloth_label: Label
 var _controls_box: VBoxContainer
 var _selector_updaters: Dictionary = {}
-var _cloth_buttons: Dictionary = {}
 var _sex_btns: Array[Button] = []
 var _env_btns: Array[Button] = []
 var _dir_btns: Array[Button] = []
+var _anim_btns: Array[Button] = []
 var _mob_btns: Array[Button] = []
-var _last_portrait_img: Image
-var _last_sheet_img: Image
 
 
 func _ready() -> void:
+	# Cargar apariencia actual de WorldState si existe
+	var pa := WorldState.player_appearance
+	if not pa.is_empty():
+		genetics["model_id"] = str(pa.get("model_id", "Adventurer"))
+		genetics["sex"] = int(pa.get("sex", 0))
+		genetics["skin_tone"] = pa.get("skin_tone", genetics["skin_tone"])
+		genetics["hair_color"] = pa.get("hair_color", genetics["hair_color"])
+		genetics["cloth_color_a"] = pa.get("cloth_color_a", genetics["cloth_color_a"])
+		genetics["cloth_color_b"] = pa.get("cloth_color_b", genetics["cloth_color_b"])
+		genetics["left_eye_color"] = pa.get("left_eye_color", genetics["left_eye_color"])
+		genetics["char_name"] = str(pa.get("char_name", NetworkManager.local_name))
+
 	_build_ui()
-	_rebuild_textures()
+	_rebuild_preview_3d()
 
 
 func _process(delta: float) -> void:
-	_anim_t += delta
-	_walk_frame = fmod(_walk_frame + delta * 5.0, 4.0)
-	if _sprite_preview:
-		var is_submerged := (_env_depth == 4)
-		var eff_depth := 3 if is_submerged else _env_depth
-		if _preview_entity == "pj":
-			_sprite_preview.hframes = 4
-			_sprite_preview.vframes = 22
-			_sprite_preview.scale = Vector2(1.35, 1.35)
-			var row := 20 + (int(floor(_anim_t * 4.0)) % 2) if eff_depth >= 3 else (19 if eff_depth == 2 else 1 + int(floor(_walk_frame)))
-			_sprite_preview.frame_coords = Vector2i(_facing_col, row)
-		else:
-			_sprite_preview.hframes = 4
-			_sprite_preview.vframes = 10
-			_sprite_preview.scale = Vector2(1.45, 1.45)
-			var crow := 8 + (int(floor(_anim_t * 4.0)) % 2) if eff_depth >= 2 else 1 + (int(floor(_walk_frame)) % 2)
-			_sprite_preview.frame_coords = Vector2i(_facing_col, crow)
-		WATER_FX.apply_depth_pose_2d(_sprite_preview, null, eff_depth, _anim_t, true, 78.0, Color.WHITE, is_submerged)
-	queue_redraw()
+	if _model_holder:
+		if _auto_spin:
+			_target_yaw += delta * 0.55
+		_model_holder.rotation.y = lerp_angle(_model_holder.rotation.y, _target_yaw, clampf(delta * 8.0, 0.0, 1.0))
 
 
 func _make_card_box(bg_col: Color = Color("#161b24"), border_col: Color = Color("#8c6d46"), pad_h: int = 12, pad_v: int = 10) -> StyleBoxFlat:
@@ -79,7 +73,7 @@ func _make_card_box(bg_col: Color = Color("#161b24"), border_col: Color = Color(
 	sb.bg_color = bg_col
 	sb.border_color = border_col
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(5)
+	sb.set_corner_radius_all(6)
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -120,9 +114,9 @@ func _build_ui() -> void:
 	root_hbox.add_theme_constant_override("separation", 16)
 	margin.add_child(root_hbox)
 
-	# PANEL IZQUIERDO: RETRATO 64x64 + VISTA EN VIVO + FAUNA
+	# PANEL IZQUIERDO: ESTUDIO 3D EN VIVO
 	var left_panel := PanelContainer.new()
-	left_panel.custom_minimum_size = Vector2(390, 0)
+	left_panel.custom_minimum_size = Vector2(430, 0)
 	left_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#151a23"), Color("#9a7848"), 14, 14))
 	root_hbox.add_child(left_panel)
 
@@ -131,7 +125,7 @@ func _build_ui() -> void:
 	left_panel.add_child(left_vb)
 
 	var title := Label.new()
-	title.text = "CREACION DE PERSONAJE"
+	title.text = "ESTUDIO 3D DE PERSONAJE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color("#ffd166"))
@@ -151,60 +145,39 @@ func _build_ui() -> void:
 		var s_val: int = pair[1]
 		sb.pressed.connect(func():
 			genetics["sex"] = s_val
+			var pool := GENETICS.MODEL_IDS_F if s_val == 1 else GENETICS.MODEL_IDS_M
+			if not pool.has(str(genetics.get("model_id", ""))):
+				genetics["model_id"] = pool[0]
 			_sync_all_selectors()
-			_rebuild_textures()
+			_rebuild_preview_3d()
 		)
 		sex_hb.add_child(sb)
 		_sex_btns.append(sb)
 
-	var preview_row := HBoxContainer.new()
-	preview_row.add_theme_constant_override("separation", 10)
-	left_vb.add_child(preview_row)
+	# Visor 3D en SubViewport propio
+	var stage_panel := PanelContainer.new()
+	stage_panel.custom_minimum_size = Vector2(0, 260)
+	stage_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#0c1119"), Color("#5f6c82"), 4, 4))
+	left_vb.add_child(stage_panel)
 
-	var portrait_panel := PanelContainer.new()
-	portrait_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	portrait_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#222836"), Color("#5f6c82"), 6, 6))
-	preview_row.add_child(portrait_panel)
+	var svc := SubViewportContainer.new()
+	svc.stretch = true
+	svc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_panel.add_child(svc)
 
-	var p_wrap := Control.new()
-	p_wrap.custom_minimum_size = Vector2(148, 152)
-	portrait_panel.add_child(p_wrap)
+	_viewport = SubViewport.new()
+	_viewport.own_world_3d = true
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.msaa_3d = Viewport.MSAA_2X
+	svc.add_child(_viewport)
+	_build_3d_stage()
 
-	_portrait_rect = TextureRect.new()
-	_portrait_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	p_wrap.add_child(_portrait_rect)
-
-	var sprite_panel := PanelContainer.new()
-	sprite_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sprite_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#1d2430"), Color("#5f6c82"), 6, 6))
-	preview_row.add_child(sprite_panel)
-
-	var sprite_box := Control.new()
-	sprite_box.custom_minimum_size = Vector2(168, 152)
-	sprite_box.clip_contents = true
-	sprite_panel.add_child(sprite_box)
-
-	_water_bg = ColorRect.new()
-	_water_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_water_bg.color = Color("#598c3a")
-	sprite_box.add_child(_water_bg)
-
-	_sprite_preview = Sprite2D.new()
-	_sprite_preview.hframes = 4
-	_sprite_preview.vframes = 22
-	_sprite_preview.scale = Vector2(1.35, 1.35)
-	_sprite_preview.position = Vector2(84, 78)
-	_sprite_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite_box.add_child(_sprite_preview)
-	WATER_FX.attach_water_shader(_sprite_preview)
-
-	# Selector de 5 entornos de agua/tierra
+	# Controles de Suelo, Orientacion y Animacion
 	var env_hb := HBoxContainer.new()
 	env_hb.add_theme_constant_override("separation", 4)
 	left_vb.add_child(env_hb)
-	for pair in [["Tierra", 0], ["Orilla", 1], ["Cintura", 2], ["Nado", 3], ["Buceo", 4]]:
+	for pair in [["Pradera", 0], ["Orilla", 1], ["Agua", 2]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -214,70 +187,92 @@ func _build_ui() -> void:
 		env_hb.add_child(b)
 		_env_btns.append(b)
 
-	# Selector de direccion y entidad (PJ o Fauna)
 	var dir_hb := HBoxContainer.new()
 	dir_hb.add_theme_constant_override("separation", 4)
 	left_vb.add_child(dir_hb)
-	for pair in [["Abajo", 0], ["Arriba", 1], ["Izquierda", 2], ["Derecha", 3]]:
+	for pair in [["Girar", -1.0], ["Frente", 0.0], ["Espalda", PI], ["Perfil", PI * 0.5]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_style_btn(b, Color("#202736"), Color("#59667d"), 11)
-		var c: int = pair[1]
+		var ang: float = pair[1]
 		b.pressed.connect(func():
-			_facing_col = c
+			if ang < 0.0:
+				_auto_spin = not _auto_spin
+			else:
+				_auto_spin = false
+				_target_yaw = ang
 			_refresh_toggle_highlights()
 		)
 		dir_hb.add_child(b)
 		_dir_btns.append(b)
 
+	var anim_hb := HBoxContainer.new()
+	anim_hb.add_theme_constant_override("separation", 4)
+	left_vb.add_child(anim_hb)
+	for an in ["Idle", "Walk", "Run", "Attack"]:
+		var b := Button.new()
+		b.text = an
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(b, Color("#202736"), Color("#59667d"), 11)
+		var mode: String = an
+		b.pressed.connect(func():
+			_anim_mode = mode
+			_play_preview_anim()
+			_refresh_toggle_highlights()
+		)
+		anim_hb.add_child(b)
+		_anim_btns.append(b)
+
 	var mob_hb := HBoxContainer.new()
 	mob_hb.add_theme_constant_override("separation", 4)
 	left_vb.add_child(mob_hb)
-	for pair in [["PJ", "pj"], ["Cerdo", "pig"], ["Lobo", "wolf"], ["Ciervo", "deer"], ["Ave", "bird"]]:
+	for pair in [["PJ", "pj"], ["Cerdo", "Cerdo"], ["Lobo", "Lobo"], ["Ciervo", "Ciervo"], ["Ave", "Ave"], ["Slime", "Slime"], ["Golem", "Golem"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_btn(b, Color("#202736"), Color("#59667d"), 11)
+		_style_btn(b, Color("#202736"), Color("#59667d"), 10)
 		var mk: String = pair[1]
-		b.pressed.connect(func(): _set_preview_entity(mk))
+		b.pressed.connect(func():
+			_preview_entity = mk
+			_rebuild_preview_3d()
+		)
 		mob_hb.add_child(b)
 		_mob_btns.append(b)
 
-	_add_divider(left_vb, Color("#465066"), 1)
-
 	var bio_panel := PanelContainer.new()
-	bio_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#11151d"), Color("#3e485c"), 10, 8))
+	bio_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#11151d"), Color("#3e485c"), 10, 6))
 	left_vb.add_child(bio_panel)
 
 	_cloth_label = Label.new()
 	_cloth_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cloth_label.add_theme_font_size_override("font_size", 12)
+	_cloth_label.add_theme_font_size_override("font_size", 11)
 	_cloth_label.add_theme_color_override("font_color", Color("#e5dfd3"))
 	bio_panel.add_child(_cloth_label)
 
-	var gen_btn := Button.new()
-	gen_btn.text = "GENERAR AUTOMATICAMENTE"
-	_style_btn(gen_btn, Color("#3a4d2c"), Color("#89b45e"), 13)
-	gen_btn.pressed.connect(_on_randomize_pressed)
-	left_vb.add_child(gen_btn)
+	var apply_btn := Button.new()
+	apply_btn.text = "GUARDAR Y USAR EN PARTIDA"
+	_style_btn(apply_btn, Color("#2d5a3b"), Color("#74c69d"), 13)
+	apply_btn.pressed.connect(_on_apply_to_game)
+	left_vb.add_child(apply_btn)
 
-	var exp_hb := HBoxContainer.new()
-	exp_hb.add_theme_constant_override("separation", 8)
-	left_vb.add_child(exp_hb)
-	var png_btn := Button.new()
-	png_btn.text = "Exportar PNG"
-	png_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(png_btn, Color("#253348"), Color("#6d94c9"), 12)
-	png_btn.pressed.connect(_on_export_png)
-	exp_hb.add_child(png_btn)
+	var actions_hb := HBoxContainer.new()
+	actions_hb.add_theme_constant_override("separation", 8)
+	left_vb.add_child(actions_hb)
+
+	var gen_btn := Button.new()
+	gen_btn.text = "Aleatorio"
+	gen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(gen_btn, Color("#3a4d2c"), Color("#89b45e"), 12)
+	gen_btn.pressed.connect(_on_randomize_pressed)
+	actions_hb.add_child(gen_btn)
 
 	var json_btn := Button.new()
 	json_btn.text = "Exportar JSON"
 	json_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(json_btn, Color("#253348"), Color("#6d94c9"), 12)
 	json_btn.pressed.connect(_on_export_json)
-	exp_hb.add_child(json_btn)
+	actions_hb.add_child(json_btn)
 
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -291,7 +286,7 @@ func _build_ui() -> void:
 	back_menu_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn"))
 	left_vb.add_child(back_menu_btn)
 
-	# PANEL DERECHO: ANATOMIA POR CATEGORIAS + FLECHAS < > + SEPARADORES
+	# PANEL DERECHO: ARQUETIPO 3D + PALETA + IDENTIDAD
 	var right_panel := PanelContainer.new()
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#151a23"), Color("#9a7848"), 14, 14))
@@ -307,98 +302,191 @@ func _build_ui() -> void:
 	_controls_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_controls_box)
 
-	_add_section("IDENTIDAD Y ORIGEN", "identidad", [
-		["Sexo", "sex", 0, 1, ["Masculino", "Femenino"]],
+	# Selector de Arquetipo 3D Quaternius
+	_add_category_header("MODELO Y CLASE 3D (Quaternius Zelda Style)", "vestimenta", true)
+	var name_hb := HBoxContainer.new()
+	name_hb.add_theme_constant_override("separation", 8)
+	var nl := Label.new()
+	nl.text = "Nombre del Heroe"
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nl.add_theme_font_size_override("font_size", 12)
+	nl.add_theme_color_override("font_color", Color("#d9d4c7"))
+	name_hb.add_child(nl)
+	_name_input = LineEdit.new()
+	_name_input.custom_minimum_size = Vector2(210, 28)
+	_name_input.text = str(genetics.get("char_name", "Viajero"))
+	_name_input.text_changed.connect(func(t: String):
+		genetics["char_name"] = t
+		_update_bio_label()
+	)
+	name_hb.add_child(_name_input)
+	_controls_box.add_child(name_hb)
+
+	_add_model_selector()
+
+	_add_category_header("COLORES DEL PERSONAJE 3D", "cabello_piel", false)
+	_add_color_arrows("Tono de Piel", "skin_tone", GENETICS.SKIN_PALETTE, SKIN_NAMES)
+	_add_color_arrows("Color Cabello", "hair_color", GENETICS.HAIR_PALETTE, HAIR_COLOR_NAMES)
+	_add_color_arrows("Color Ojos", "left_eye_color", GENETICS.EYE_PALETTE, EYE_COLOR_NAMES)
+	_add_color_arrows("Atuendo Principal", "cloth_color_a", GENETICS.CLOTH_PALETTE, CLOTH_COLOR_NAMES)
+	_add_color_arrows("Atuendo Secundario", "cloth_color_b", GENETICS.CLOTH_PALETTE, CLOTH_COLOR_NAMES)
+
+	_add_section("IDENTIDAD Y RASGOS", "identidad", [
 		["Edad", "age", 18, 72, []],
 		["Fe Personal", "personal_faith", 0, 100, []],
 		["Aldea de Origen", "village", 0, 4, GENETICS.VILLAGE_NAMES],
-	], true)
+	], false)
 
-	_add_section("CUERPO Y COMPLEXION", "cuerpo", [
+	_add_section("ATRIBUTOS DE COMPLEXION", "cuerpo", [
 		["Complexion General", "body_type", 0, 4, ["Seco", "Normal", "Atletico", "Robusto", "Voluminoso"]],
-		["Busto / Pecho", "bust_size", 0, 3, ["Plano", "Medio", "Marcado", "Amplio"]],
-		["Caderas / Gluteos", "hip_glute_size", 0, 3, ["Estrecho", "Normal", "Curvo", "Amplio"]],
-		["Abdomen / Cintura", "belly_type", 0, 3, ["Plano", "Definido", "Suave", "Prominente"]],
 		["Brazos", "arm_build", 0, 2, ["Finos", "Normales", "Musculosos"]],
 		["Piernas", "leg_build", 0, 2, ["Finas", "Normales", "Robustas"]],
-	])
-
-	_add_section("CRANEO Y ROSTRO", "craneo", [
-		["Altura Frente", "forehead_height", 0, 3, ["Baja", "Media", "Alta", "Cenuda"]],
-		["Anchura Frente", "forehead_width", -2, 2, ["Muy Estrecha", "Estrecha", "Normal", "Ancha", "Muy Ancha"]],
-		["Pomulos", "cheekbones", 0, 2, ["Suaves", "Medios", "Marcados"]],
-		["Mejillas", "cheek_roundness", 0, 2, ["Finas", "Normales", "Redondas"]],
-		["Forma Barbilla", "chin_shape", 0, 2, ["Redonda", "Cuadrada", "Afilada"]],
-		["Tamano Barbilla", "chin_size", 0, 2, ["Corta", "Normal", "Fuerte"]],
-	])
-
-	_add_section("OJOS Y HETEROCROMIA", "ojos", [
-		["Forma de Ojos", "eye_style", 0, 3, ["Redondos", "Entornados", "Abiertos", "Caidos"]],
-		["Separacion", "eye_spacing", -2, 2, ["Muy Juntos", "Juntos", "Normal", "Separados", "Muy Separados"]],
-		["Altura Ojos", "eye_height", -2, 2, ["Muy Bajos", "Bajos", "Normal", "Altos", "Muy Altos"]],
-		["Tipo Cejas", "eyebrow_style", 0, 3, ["Finas", "Normales", "Gruesas", "Arqueadas"]],
-	])
-	_add_color_arrows("Color Ojo Izq.", "left_eye_color", GENETICS.EYE_PALETTE, EYE_COLOR_NAMES)
-	_add_color_arrows("Color Ojo Der.", "right_eye_color", GENETICS.EYE_PALETTE, EYE_COLOR_NAMES)
-
-	_add_section("NARIZ, OREJAS, BOCA Y VELLO", "rasgos", [
-		["Forma Nariz", "nose_shape", 0, 3, ["Boton", "Ancha", "Larga", "Aguilena"]],
-		["Altura Nariz", "nose_height", -2, 2, ["Muy Baja", "Baja", "Normal", "Alta", "Muy Alta"]],
-		["Tipo Orejas", "ear_type", 0, 2, ["Humanas", "Grandes", "Elficas"]],
-		["Altura Orejas", "ear_height", -2, 2, ["Muy Bajas", "Bajas", "Normal", "Altas", "Muy Altas"]],
-		["Grosor Labios", "lip_thickness", 0, 2, ["Finos", "Normales", "Gruesos"]],
-		["Expresion", "expression", 0, 2, ["Neutra", "Sonrisa Leve", "Serio"]],
-		["Vello Facial", "beard_style", 0, 5, ["Afeitado", "3 Dias", "Perilla", "Guerrero", "Bigote+Barba", "Hendido"]],
-	])
-
-	_add_section("CABELLO, PIEL Y MARCAS", "cabello_piel", [
-		["Peinado", "hair_style", 0, 8, GENETICS.HAIR_NAMES],
-		["Marcas / Pecas", "freckles", 0, 2, ["Ninguna", "Pecas", "Manchas"]],
-		["Cicatriz Cara", "face_scar", 0, 3, ["Ninguna", "Mejilla", "Ojo", "Cruzada"]],
-		["Cicatriz Cuerpo", "body_scar", 0, 2, ["Ninguna", "Pecho", "Brazo"]],
-		["Tatuaje", "tattoo", 0, 3, ["Ninguno", "Tribal", "Bandas", "Runas"]],
-	])
-	_add_color_arrows("Tono de Piel", "skin_tone", GENETICS.SKIN_PALETTE, SKIN_NAMES)
-	_add_color_arrows("Color Cabello", "hair_color", GENETICS.HAIR_PALETTE, HAIR_COLOR_NAMES)
-	_add_color_arrows("Mechas Cabello", "hair_highlight", GENETICS.HAIR_PALETTE, HAIR_COLOR_NAMES)
-
-	_add_category_header("VESTIMENTA (Ropa interior -> Max. 2 prendas)", "vestimenta", false)
-	var cloth_grid := GridContainer.new()
-	cloth_grid.columns = 3
-	cloth_grid.add_theme_constant_override("h_separation", 6)
-	cloth_grid.add_theme_constant_override("v_separation", 6)
-	for item in GENETICS.CLOTH_ITEMS:
-		var item_id: String = item["id"]
-		var item_name: String = item["name"]
-		var cb := Button.new()
-		cb.text = item_name
-		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_btn(cb, Color("#202736"), Color("#5f6d85"), 12)
-		cb.pressed.connect(func():
-			if not GENETICS.toggle_cloth_item(genetics, item_id):
-				_status_label.text = "Regla de 2 prendas: maximo 2 o conflicto en la misma zona."
-			else:
-				_status_label.text = ""
-				_rebuild_textures()
-		)
-		cloth_grid.add_child(cb)
-		_cloth_buttons[item_id] = cb
-
-	var clear_b := Button.new()
-	clear_b.text = "Desvestir (0/2)"
-	clear_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(clear_b, Color("#3a2429"), Color("#a15966"), 12)
-	clear_b.pressed.connect(func():
-		genetics["use_village_outfit"] = false
-		genetics["equipped_clothes"] = []
-		GENETICS.sync_legacy_cloth_slots(genetics)
-		_status_label.text = ""
-		_rebuild_textures()
-	)
-	cloth_grid.add_child(clear_b)
-	_controls_box.add_child(cloth_grid)
+	], false)
 
 	_refresh_toggle_highlights()
+
+
+func _build_3d_stage() -> void:
+	_stage_root = Node3D.new()
+	_viewport.add_child(_stage_root)
+
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#2f74c0")
+	sky_mat.sky_horizon_color = Color("#9fd4ff")
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#5b7aa1")
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_stage_root.add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42.0, 35.0, 0.0)
+	sun.light_color = Color("#fff2d4")
+	sun.light_energy = 0.95
+	sun.shadow_enabled = true
+	_stage_root.add_child(sun)
+
+	var cam := Camera3D.new()
+	cam.fov = 36.0
+	_stage_root.add_child(cam)
+	cam.look_at_from_position(Vector3(0.0, 1.45, 3.1), Vector3(0.0, 0.72, 0.0), Vector3.UP)
+
+	_pedestal_mat = StandardMaterial3D.new()
+	_pedestal_mat.albedo_color = Color("#4a8b3f")
+	_pedestal_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	_pedestal_mat.roughness = 0.92
+	var ped := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.15
+	cyl.bottom_radius = 1.25
+	cyl.height = 0.22
+	ped.mesh = cyl
+	ped.material_override = _pedestal_mat
+	ped.position = Vector3(0.0, -0.11, 0.0)
+	_stage_root.add_child(ped)
+
+	_model_holder = Node3D.new()
+	_stage_root.add_child(_model_holder)
+
+
+func _rebuild_preview_3d() -> void:
+	if _model_holder == null:
+		return
+	for ch in _model_holder.get_children():
+		ch.queue_free()
+
+	if _preview_entity == "pj":
+		var mid := str(genetics.get("model_id", "Adventurer"))
+		_model_inst = QUAT.spawn_character(mid, genetics)
+	else:
+		_model_inst = QUAT.spawn_mob(_preview_entity)
+	_model_holder.add_child(_model_inst)
+	_anim_player = QUAT.find_animation_player(_model_inst)
+	_play_preview_anim()
+	_sync_all_selectors()
+	_update_bio_label()
+	_refresh_toggle_highlights()
+
+
+func _play_preview_anim() -> void:
+	if _anim_player == null:
+		return
+	match _anim_mode:
+		"Walk":
+			QUAT.play_anim(_anim_player, ["Walk"], 1.0, true)
+		"Run":
+			QUAT.play_anim(_anim_player, ["Run", "Gallop", "Run_Weapon", "Walk"], 1.0, true)
+		"Attack":
+			QUAT.play_anim(_anim_player, ["Sword_Slash", "Sword_Attack", "Dagger_Attack", "Staff_Attack", "Attack", "Punch", "Bite_Front", "Bow_Shoot", "Jump"], 1.0, true)
+		_:
+			QUAT.play_anim(_anim_player, ["Idle", "Idle_Neutral"], 1.0, true)
+
+
+func _add_model_selector() -> void:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+
+	var lbl := Label.new()
+	lbl.text = "Arquetipo 3D"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", Color("#d9d4c7"))
+	hb.add_child(lbl)
+
+	var prev_btn := Button.new()
+	prev_btn.text = "<"
+	prev_btn.custom_minimum_size = Vector2(30, 26)
+	_style_btn(prev_btn, Color("#242c3b"), Color("#7c623d"), 12)
+	hb.add_child(prev_btn)
+
+	var val_panel := PanelContainer.new()
+	val_panel.custom_minimum_size = Vector2(156, 26)
+	val_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#10141c"), Color("#3e4759"), 6, 2))
+	hb.add_child(val_panel)
+
+	_model_lbl = Label.new()
+	_model_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_model_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_model_lbl.add_theme_font_size_override("font_size", 12)
+	_model_lbl.add_theme_color_override("font_color", Color("#ffd166"))
+	val_panel.add_child(_model_lbl)
+
+	var next_btn := Button.new()
+	next_btn.text = ">"
+	next_btn.custom_minimum_size = Vector2(30, 26)
+	_style_btn(next_btn, Color("#242c3b"), Color("#7c623d"), 12)
+	hb.add_child(next_btn)
+
+	var all_keys: Array = QUAT.CHARACTER_MODELS.keys()
+	var update_fn := func():
+		var cur_id := str(genetics.get("model_id", "Adventurer"))
+		var cfg: Dictionary = QUAT.CHARACTER_MODELS.get(cur_id, {})
+		_model_lbl.text = str(cfg.get("label", cur_id))
+
+	var step_fn := func(delta_step: int):
+		var cur_id := str(genetics.get("model_id", "Adventurer"))
+		var idx := all_keys.find(cur_id)
+		if idx < 0:
+			idx = 0
+		var next_id := str(all_keys[(idx + delta_step + all_keys.size()) % all_keys.size()])
+		genetics["model_id"] = next_id
+		genetics["sex"] = int(QUAT.CHARACTER_MODELS[next_id].get("sex", 0))
+		_preview_entity = "pj"
+		_rebuild_preview_3d()
+
+	prev_btn.pressed.connect(func(): step_fn.call(-1))
+	next_btn.pressed.connect(func(): step_fn.call(1))
+
+	_selector_updaters["model_id"] = update_fn
+	update_fn.call()
+	_controls_box.add_child(hb)
 
 
 func _add_divider(parent: Control, col: Color = Color("#6c5536"), thickness: int = 2) -> void:
@@ -472,7 +560,7 @@ func _add_arrow_selector(title: String, key: String, min_v: int, max_v: int, lab
 	hb.add_child(prev_btn)
 
 	var val_panel := PanelContainer.new()
-	val_panel.custom_minimum_size = Vector2(142, 26)
+	val_panel.custom_minimum_size = Vector2(156, 26)
 	val_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#10141c"), Color("#3e4759"), 6, 2))
 	hb.add_child(val_panel)
 
@@ -503,7 +591,7 @@ func _add_arrow_selector(title: String, key: String, min_v: int, max_v: int, lab
 			nxt = min_v if span <= 12 else max_v
 		genetics[key] = nxt
 		update_fn.call()
-		_rebuild_textures()
+		_update_bio_label()
 
 	prev_btn.pressed.connect(func(): step_fn.call(-1))
 	next_btn.pressed.connect(func(): step_fn.call(1))
@@ -531,7 +619,7 @@ func _add_color_arrows(title: String, key: String, palette: Array, color_names: 
 	hb.add_child(prev_btn)
 
 	var val_panel := PanelContainer.new()
-	val_panel.custom_minimum_size = Vector2(142, 26)
+	val_panel.custom_minimum_size = Vector2(156, 26)
 	val_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#10141c"), Color("#3e4759"), 6, 2))
 	hb.add_child(val_panel)
 
@@ -571,7 +659,8 @@ func _add_color_arrows(title: String, key: String, palette: Array, color_names: 
 		var next_idx := (idx + delta_step + palette.size()) % palette.size()
 		genetics[key] = palette[next_idx]
 		update_fn.call()
-		_rebuild_textures()
+		if _preview_entity == "pj" and _model_inst:
+			QUAT.apply_character_palette(_model_inst, genetics)
 
 	prev_btn.pressed.connect(func(): step_fn.call(-1))
 	next_btn.pressed.connect(func(): step_fn.call(1))
@@ -583,34 +672,28 @@ func _add_color_arrows(title: String, key: String, palette: Array, color_names: 
 
 func _set_env(d: int) -> void:
 	_env_depth = d
-	match d:
-		0: _water_bg.color = Color("#598c3a")
-		1: _water_bg.color = Color("#6ab4bd")
-		2: _water_bg.color = Color("#4692ac")
-		3: _water_bg.color = Color("#265a82")
-		4: _water_bg.color = Color("#163854")
-	_refresh_toggle_highlights()
-
-
-func _set_preview_entity(mk: String) -> void:
-	_preview_entity = mk
-	match mk:
-		"pig":  _sprite_preview.texture = TEX_PIG
-		"wolf": _sprite_preview.texture = TEX_WOLF
-		"deer": _sprite_preview.texture = TEX_DEER
-		"bird": _sprite_preview.texture = TEX_BIRD
-		_:      _rebuild_textures()
+	if _pedestal_mat:
+		match d:
+			0: _pedestal_mat.albedo_color = Color("#4a8b3f")
+			1: _pedestal_mat.albedo_color = Color("#c49e5c")
+			2: _pedestal_mat.albedo_color = Color("#1e7aa8")
 	_refresh_toggle_highlights()
 
 
 func _refresh_toggle_highlights() -> void:
 	for i in range(_env_btns.size()):
 		_env_btns[i].modulate = Color("#ffd166") if i == _env_depth else Color.WHITE
-	for i in range(_dir_btns.size()):
-		_dir_btns[i].modulate = Color("#90e0ef") if i == _facing_col else Color.WHITE
-	var mobs := ["pj", "pig", "wolf", "deer", "bird"]
+	if _dir_btns.size() > 0:
+		_dir_btns[0].modulate = Color("#90e0ef") if _auto_spin else Color.WHITE
+	for i in range(_anim_btns.size()):
+		_anim_btns[i].modulate = Color("#ffd166") if _anim_btns[i].text == _anim_mode else Color.WHITE
+	var mobs := ["pj", "Cerdo", "Lobo", "Ciervo", "Ave", "Slime", "Golem"]
 	for i in range(mini(_mob_btns.size(), mobs.size())):
 		_mob_btns[i].modulate = Color("#95d5b2") if mobs[i] == _preview_entity else Color.WHITE
+	if _sex_btns.size() == 2:
+		var is_f := int(genetics.get("sex", 0)) == 1
+		_sex_btns[0].modulate = Color.WHITE if is_f else Color("#8ecae6")
+		_sex_btns[1].modulate = Color("#ffb3c6") if is_f else Color.WHITE
 
 
 func _sync_all_selectors() -> void:
@@ -618,53 +701,42 @@ func _sync_all_selectors() -> void:
 		(_selector_updaters[k] as Callable).call()
 
 
-func _on_randomize_pressed() -> void:
-	genetics = GENETICS.randomize_with_locks(genetics, locks)
-	_sync_all_selectors()
-	_rebuild_textures()
-
-
-func _rebuild_textures() -> void:
-	_last_portrait_img = COMPOSER.render_portrait_64(genetics)
-	_last_sheet_img = COMPOSER.render_world_sprite_sheet(genetics)
-	_portrait_rect.texture = ImageTexture.create_from_image(_last_portrait_img)
-	if _preview_entity == "pj":
-		_sprite_preview.texture = ImageTexture.create_from_image(_last_sheet_img)
-
-	_sync_all_selectors()
-
-	var eq: Array = genetics.get("equipped_clothes", [])
-	for item_id in _cloth_buttons.keys():
-		var b: Button = _cloth_buttons[item_id]
-		var active := eq.has(item_id)
-		b.modulate = Color("#ffd166") if active else Color.WHITE
-
-	if _sex_btns.size() == 2:
-		var is_f := int(genetics.get("sex", 0)) == 1
-		_sex_btns[0].modulate = Color.WHITE if is_f else Color("#8ecae6")
-		_sex_btns[1].modulate = Color("#ffb3c6") if is_f else Color.WHITE
-
-	var equipped := GENETICS.get_equipped_summary(genetics)
-	_cloth_label.text = "%s  •  %d a.  •  Fe %d%%  •  %s\n%s\nVestimenta (%d/2): %s" % [
+func _update_bio_label() -> void:
+	var mid := str(genetics.get("model_id", "Adventurer"))
+	var m_lbl := str(QUAT.CHARACTER_MODELS.get(mid, {}).get("label", mid))
+	_cloth_label.text = "%s  •  Clase 3D: %s  •  %d a.  •  Fe %d%%\n%s" % [
 		str(genetics.get("char_name", "Viajero")),
+		m_lbl,
 		int(genetics.get("age", 24)),
 		int(genetics.get("personal_faith", 55)),
-		str(genetics.get("profession", "Labrador")),
 		str(genetics.get("background", "")),
-		eq.size(),
-		", ".join(equipped),
 	]
 
 
-func _on_export_png() -> void:
-	var dir_path := ProjectSettings.globalize_path("res://assets/exports")
-	DirAccess.make_dir_recursive_absolute(dir_path)
-	var stamp := str(Time.get_unix_time_from_system())
-	var p_path := dir_path.path_join("portrait_64_%s.png" % stamp)
-	var s_path := dir_path.path_join("spritesheet_hd_4dir_%s.png" % stamp)
-	_last_portrait_img.save_png(p_path)
-	_last_sheet_img.save_png(s_path)
-	_status_label.text = "PNG guardado en assets/exports/"
+func _on_randomize_pressed() -> void:
+	genetics = GENETICS.randomize_with_locks(genetics, locks)
+	if _name_input:
+		_name_input.text = str(genetics.get("char_name", "Viajero"))
+	_preview_entity = "pj"
+	_rebuild_preview_3d()
+
+
+func _on_apply_to_game() -> void:
+	var chosen_name := str(genetics.get("char_name", "Viajero")).strip_edges()
+	if chosen_name == "":
+		chosen_name = "Viajero"
+	WorldState.player_appearance = {
+		"model_id": str(genetics.get("model_id", "Adventurer")),
+		"sex": int(genetics.get("sex", 0)),
+		"skin_tone": genetics.get("skin_tone", Color("#f2c29b")),
+		"hair_color": genetics.get("hair_color", Color("#6e482e")),
+		"cloth_color_a": genetics.get("cloth_color_a", Color("#3b8256")),
+		"cloth_color_b": genetics.get("cloth_color_b", Color("#7c5438")),
+		"left_eye_color": genetics.get("left_eye_color", Color("#2b2426")),
+		"char_name": chosen_name,
+	}
+	NetworkManager.local_name = chosen_name
+	_status_label.text = "Guardado: %s (%s). Listo para entrar a la partida." % [chosen_name, str(QUAT.CHARACTER_MODELS.get(WorldState.player_appearance["model_id"], {}).get("label", "Heroe"))]
 
 
 func _on_export_json() -> void:

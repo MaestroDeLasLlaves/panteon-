@@ -1,22 +1,13 @@
 extends Node3D
-## Avatar controlable en 3D hibrido (billboard Sprite3D + mundo 3D cel-shaded estilo Spirit Tracks,
-## camara 3D orbital con zoom, raycasting de raton sobre plano 3D, combate, recoleccion y red).
+## Avatar controlable 3D completo con modelos Quaternius cel-shaded, personalizacion desde el Editor 3D,
+## animaciones nativas, camara 3D orbital estilo Spirit Tracks, combate, construccion y red.
 
 signal stats_updated(hp: int, max_hp: int, in_blind_zone: bool, near_station: String, inventory: Array)
 signal resources_updated(res: Dictionary, level: int, xp: int, xp_next: int)
 
-const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
-const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue_hd.png")
-const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green_hd.png")
-const TEX_ANOMALY := preload("res://assets/sprites/characters/anomaly_hd.png")
-const TEX_SWORD := preload("res://assets/sprites/weapons/big_sword.png")
-const TEX_BOOK := preload("res://assets/sprites/weapons/book.png")
-const TEX_AXE := preload("res://assets/sprites/weapons/axe.png")
-const TEX_SPEAR := preload("res://assets/sprites/weapons/spear.png")
-const TEX_BONE := preload("res://assets/sprites/weapons/bone.png")
-const TEX_SHIELD := preload("res://assets/sprites/weapons/shield.png")
 const WATER_FX := preload("res://entities/WaterFXHelper.gd")
 const TOON_3D := preload("res://world/ToonAssets3D.gd")
+const QUAT := preload("res://world/QuaterniusCatalog.gd")
 
 var peer_id: int = 1
 var player_name: String = "Jugador"
@@ -67,19 +58,20 @@ var _cam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _orbit_dragging: bool = false
 
 var _shadow_mesh: MeshInstance3D
-var _body_sprite: MeshInstance3D
-var _weapon_sprite: MeshInstance3D
-var _shield_sprite: MeshInstance3D
+var _model_holder: Node3D
+var _model_root: Node3D
+var _anim_player: AnimationPlayer
+var _shield_dome: MeshInstance3D
 var _god_orb: Node3D
 var _slash_mesh: MeshInstance3D
 var _bolt_mesh: MeshInstance3D
 var _tag_lbl: Label3D
 var _water_particles: CPUParticles3D
+var _desired_yaw: float = 0.0
 
 var equipped_weapon: String = "sword"
 var _water_depth: int = 0
-var _facing_col: int = 0 # 0=South(+Z), 1=North(-Z), 2=West(-X), 3=East(+X)
-var _walk_frame: float = 0.0
+var _facing_col: int = 0
 var _dash_cooldown: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_dir: Vector3 = Vector3.ZERO
@@ -90,7 +82,7 @@ var _jump_vel: float = 0.0
 var _defend_flash: float = 0.0
 var _attack_cd: float = 0.0
 var _attack_swing: float = 0.0
-var _attack_duration: float = 0.24
+var _attack_duration: float = 0.34
 var _swing_angle: float = 0.0
 var _skill_cd: float = 0.0
 var _buff_timer: float = 0.0
@@ -101,26 +93,19 @@ var _anim_t: float = 0.0
 var _is_moving: bool = false
 var _lightning_fx: float = 0.0
 var _hit_flash: float = 0.0
-var _sprite_h: float = 1.42
 
 
 func _ready() -> void:
 	_target_remote_pos = position
 
-	_shadow_mesh = TOON_3D.create_shadow_disc(0.38)
+	_shadow_mesh = TOON_3D.create_shadow_disc(0.40)
 	add_child(_shadow_mesh)
 
-	_body_sprite = WATER_FX.create_sprite_billboard(TEX_NINJA, 4, 22, 1.42, _sprite_h, 0.72)
-	add_child(_body_sprite)
+	_model_holder = Node3D.new()
+	add_child(_model_holder)
 
-	_weapon_sprite = WATER_FX.create_sprite_billboard(TEX_SWORD, 1, 1, 0.62, 0.62, 0.72)
-	_weapon_sprite.position = Vector3(0.35, 0.58, 0.12)
-	add_child(_weapon_sprite)
-
-	_shield_sprite = WATER_FX.create_sprite_billboard(TEX_SHIELD, 1, 1, 0.54, 0.54, 0.72)
-	_shield_sprite.visible = false
-	_shield_sprite.position = Vector3(0.0, 0.56, 0.22)
-	add_child(_shield_sprite)
+	_shield_dome = TOON_3D._add_part(self, TOON_3D._sphere_mesh(0.62, 1.1), TOON_3D.mat("shield_aura", Color("#ffd166"), 0.25, 0.8, 0.32), Vector3(0, 0.65, 0), Vector3.ZERO, false)
+	_shield_dome.visible = false
 
 	_god_orb = Node3D.new()
 	TOON_3D._add_part(_god_orb, TOON_3D._sphere_mesh(0.42, 0.68), TOON_3D.mat("god_core", Color("#ffd166"), 0.2, 2.0), Vector3(0, 0.6, 0), Vector3.ZERO, false)
@@ -132,17 +117,15 @@ func _ready() -> void:
 	_god_orb.visible = false
 	add_child(_god_orb)
 
-	# Arco de tajo 3D
 	var slash_box := BoxMesh.new()
 	slash_box.size = Vector3(1.55, 0.10, 0.55)
 	_slash_mesh = MeshInstance3D.new()
 	_slash_mesh.mesh = slash_box
-	_slash_mesh.material_override = TOON_3D.mat("slash_fx", Color("#e0fbfc"), 0.2, 2.0, 0.75)
+	_slash_mesh.material_override = TOON_3D.mat("slash_fx", Color("#e0fbfc"), 0.2, 2.0, 0.72)
 	_slash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_slash_mesh.visible = false
 	add_child(_slash_mesh)
 
-	# Rayo divino 3D
 	_bolt_mesh = MeshInstance3D.new()
 	var bcyl := CylinderMesh.new()
 	bcyl.top_radius = 0.16
@@ -161,7 +144,7 @@ func _ready() -> void:
 	_tag_lbl.outline_size = 6
 	_tag_lbl.outline_modulate = Color(0.05, 0.06, 0.09, 0.92)
 	_tag_lbl.modulate = Color("#f8f9fa")
-	_tag_lbl.position = Vector3(0, 1.62, 0)
+	_tag_lbl.position = Vector3(0, 1.66, 0)
 	add_child(_tag_lbl)
 
 	_water_particles = WATER_FX.create_splash_particles(self)
@@ -177,7 +160,7 @@ func _ready() -> void:
 
 		_camera = Camera3D.new()
 		_camera.current = true
-		_camera.fov = 38.0 # Lente ligeramente telefoto tipo diorama Spirit Tracks
+		_camera.fov = 38.0
 		_camera.far = 140.0
 		_cam_pivot.add_child(_camera)
 		_apply_camera_transform()
@@ -185,7 +168,9 @@ func _ready() -> void:
 
 
 func _apply_role_visuals() -> void:
-	var sheet_tex: Texture2D = TEX_NINJA
+	var model_id := "Warrior"
+	var profile := WorldState.player_appearance if is_local_player else {}
+
 	match role:
 		WorldState.Role.DIOS:
 			move_speed = 11.5
@@ -193,33 +178,36 @@ func _apply_role_visuals() -> void:
 			hp = 999
 		WorldState.Role.PROFETA:
 			move_speed = 6.9
-			sheet_tex = TEX_SAMURAI_BLUE
+			model_id = "Cleric"
 			equipped_weapon = "book"
 		WorldState.Role.GOBERNANTE:
 			move_speed = 6.6
-			sheet_tex = TEX_SAMURAI_GREEN
+			model_id = "King"
 			equipped_weapon = "spear"
 		WorldState.Role.ANOMALIA:
 			move_speed = 7.4
-			sheet_tex = TEX_ANOMALY
+			model_id = "Wizard"
 			equipped_weapon = "bone"
 		_:
 			move_speed = 6.8
-			sheet_tex = TEX_NINJA
+			model_id = str(profile.get("model_id", "Warrior")) if not profile.is_empty() else "Warrior"
 			equipped_weapon = "sword"
 
-	if _body_sprite:
-		var mat := _body_sprite.material_override as ShaderMaterial
-		if mat:
-			mat.set_shader_parameter("sprite_tex", sheet_tex)
-		_body_sprite.visible = (role != WorldState.Role.DIOS)
+	if _model_holder:
+		for ch in _model_holder.get_children():
+			ch.queue_free()
+		_model_root = null
+		_anim_player = null
+		if role != WorldState.Role.DIOS:
+			_model_root = QUAT.spawn_character(model_id, profile)
+			_model_holder.add_child(_model_root)
+			_anim_player = QUAT.find_animation_player(_model_root)
+		_model_holder.visible = (role != WorldState.Role.DIOS)
+
 	if _shadow_mesh:
 		_shadow_mesh.visible = (role != WorldState.Role.DIOS)
-	if _weapon_sprite:
-		_weapon_sprite.visible = (role != WorldState.Role.DIOS)
 	if _god_orb:
 		_god_orb.visible = (role == WorldState.Role.DIOS)
-	_update_weapon_texture()
 	_refresh_name_tag()
 
 
@@ -228,25 +216,10 @@ func _refresh_name_tag() -> void:
 		_tag_lbl.text = "%s Nv.%d (%s)" % [player_name, level, WorldState.role_to_string(role)]
 
 
-func _update_weapon_texture() -> void:
-	if _weapon_sprite == null:
-		return
-	var tex: Texture2D = TEX_SWORD
-	match equipped_weapon:
-		"book": tex = TEX_BOOK
-		"axe": tex = TEX_AXE
-		"spear": tex = TEX_SPEAR
-		"bone": tex = TEX_BONE
-	var mat := _weapon_sprite.material_override as ShaderMaterial
-	if mat:
-		mat.set_shader_parameter("sprite_tex", tex)
-
-
 func _cycle_weapon() -> void:
 	var pool := ["sword", "axe", "spear", "book", "bone"]
 	var idx := pool.find(equipped_weapon)
 	equipped_weapon = pool[(idx + 1) % pool.size()]
-	_update_weapon_texture()
 	WorldState.add_chronicle("[EQUIPO] %s equipo: %s" % [player_name, equipped_weapon.capitalize()])
 
 
@@ -364,7 +337,10 @@ func _process(delta: float) -> void:
 			_rpc_sync_transform.rpc(position, hp, in_blind_zone, _facing_col)
 	else:
 		var diff := _target_remote_pos - position
-		_is_moving = Vector2(diff.x, diff.z).length() > 0.06
+		var hdiff := Vector2(diff.x, diff.z)
+		_is_moving = hdiff.length() > 0.06
+		if _is_moving:
+			_desired_yaw = atan2(diff.x, diff.z)
 		position = position.lerp(_target_remote_pos, clampf(delta * 15.0, 0.0, 1.0))
 
 	if role != WorldState.Role.DIOS and in_blind_zone and not is_local_player:
@@ -373,7 +349,7 @@ func _process(delta: float) -> void:
 		visible = true
 
 	_update_water_fx(delta)
-	_update_sprite_animation(delta)
+	_update_character_animation(delta)
 
 
 func _update_water_fx(_delta: float) -> void:
@@ -409,95 +385,48 @@ func _update_water_fx(_delta: float) -> void:
 				_water_particles.emitting = false
 
 
-func _update_sprite_animation(delta: float) -> void:
+func _update_character_animation(delta: float) -> void:
 	if role == WorldState.Role.DIOS:
 		if _god_orb:
 			_god_orb.position.y = 0.6 + sin(_anim_t * 2.5) * 0.14
 			_god_orb.rotation.y += delta * 1.4
 		return
-	if _body_sprite == null:
-		return
 
-	var is_climbing := (_water_depth == 0 and WATER_FX.query_is_climbable(self))
-	var is_submerged := (_water_depth >= 3 and Input.is_key_pressed(KEY_CTRL))
-	var is_airborne := (_jump_y > 0.08)
-	# Durante el ataque, el spritesheet ya dibuja el arma en mano; ocultar _weapon_sprite evita doble espada
-	_weapon_sprite.visible = (_water_depth < 3 and not is_climbing and not _is_defending and _attack_swing <= 0.0)
-	if _shield_sprite:
-		_shield_sprite.visible = _is_defending and _attack_swing <= 0.0 and _water_depth < 3
+	if _model_holder:
+		_model_holder.rotation.y = lerp_angle(_model_holder.rotation.y, _desired_yaw, clampf(delta * 13.0, 0.0, 1.0))
+		_model_holder.position.y = -0.32 if _water_depth >= 3 else (-0.15 if _water_depth == 2 else 0.0)
 
-	var dir_vec := Vector3(0, 0, 1)
-	if _facing_col == 1:
-		dir_vec = Vector3(0, 0, -1)
-	elif _facing_col == 2:
-		dir_vec = Vector3(-1, 0, 0)
-	elif _facing_col == 3:
-		dir_vec = Vector3(1, 0, 0)
+	if _shadow_mesh:
+		_shadow_mesh.visible = (_water_depth == 0 and _jump_y < 1.2)
 
-	var cur_row := 0
-	if _attack_swing > 0.0:
-		var prog := clampf(1.0 - (_attack_swing / maxf(_attack_duration, 0.01)), 0.0, 1.0)
-		var base_row := 12
-		if equipped_weapon in ["axe", "bone"]:
-			base_row = 14
-		elif equipped_weapon == "book":
-			base_row = 16
-		cur_row = base_row if prog < 0.40 else base_row + 1
-		var ang := _swing_angle + lerpf(-1.2, 1.2, prog)
-		_weapon_sprite.position = Vector3(cos(ang) * 0.65, 0.62, sin(ang) * 0.65)
-		if _slash_mesh:
+	if _shield_dome:
+		_shield_dome.visible = (_is_defending and _attack_swing <= 0.0 and _water_depth < 3)
+
+	if _slash_mesh:
+		if _attack_swing > 0.0:
 			_slash_mesh.visible = true
-			_slash_mesh.position = Vector3(cos(_swing_angle) * 0.85, 0.62, sin(_swing_angle) * 0.85)
+			_slash_mesh.position = Vector3(cos(_swing_angle) * 0.85, 0.66, sin(_swing_angle) * 0.85)
 			_slash_mesh.rotation.y = -_swing_angle + PI * 0.5
-	else:
-		if _slash_mesh:
-			_slash_mesh.visible = false
-		if is_climbing:
-			_walk_frame = fmod(_walk_frame + delta * (7.5 if _is_moving else 0.0), 4.0)
-			cur_row = 17 + (int(floor(_walk_frame)) % 2)
-		elif _water_depth >= 3:
-			_walk_frame = fmod(_walk_frame + delta * (7.0 if _is_moving else 3.2), 4.0)
-			cur_row = 20 + (int(floor(_walk_frame)) % 2)
-		elif is_airborne:
-			cur_row = 11 if _jump_vel > 0.0 else 10
-		elif _is_moving:
-			var anim_spd := 12.0 if _is_sprinting else (5.5 if _is_defending else 8.0)
-			_walk_frame = fmod(_walk_frame + delta * anim_spd, 4.0)
-			var f_idx := int(floor(_walk_frame))
-			if _water_depth in [1, 2]:
-				cur_row = 19 if (f_idx % 2 == 0) else 1 + f_idx
-			elif _is_sprinting:
-				cur_row = 5 + f_idx
-			else:
-				cur_row = 1 + f_idx
 		else:
-			_walk_frame = 0.0
-			cur_row = 0
+			_slash_mesh.visible = false
 
-		_weapon_sprite.position = dir_vec * 0.42 + Vector3(0.22, 0.55, 0.10)
-
-	if _shield_sprite and _shield_sprite.visible:
-		_shield_sprite.position = dir_vec * 0.42 + Vector3(0.0, 0.56, 0.0)
-
-	var base_tint := Color(1.0, 0.75, 0.75) if _hit_flash > 0.0 else Color.WHITE
-	var vis_col := _get_camera_relative_facing(_facing_col)
-	WATER_FX.apply_depth_pose(_body_sprite, _shadow_mesh, _water_depth, _anim_t, _is_moving, _sprite_h, base_tint, _hit_flash, vis_col, cur_row, false, is_submerged)
-
-
-func _get_camera_relative_facing(world_col: int) -> int:
-	if absf(_cam_yaw) < 0.15 or not is_local_player:
-		return world_col
-	var wv := Vector3(0, 0, 1)
-	if world_col == 1: wv = Vector3(0, 0, -1)
-	elif world_col == 2: wv = Vector3(-1, 0, 0)
-	elif world_col == 3: wv = Vector3(1, 0, 0)
-	var right := Vector3(cos(_cam_yaw), 0.0, -sin(_cam_yaw))
-	var fwd := Vector3(-sin(_cam_yaw), 0.0, -cos(_cam_yaw))
-	var sx := wv.dot(right)
-	var sz := -wv.dot(fwd)
-	if absf(sx) > absf(sz):
-		return 3 if sx > 0.0 else 2
-	return 0 if sz > 0.0 else 1
+	if _anim_player:
+		if _hit_flash > 0.0:
+			QUAT.play_anim(_anim_player, ["RecieveHit", "HitRecieve", "HitRecieve_2"], 1.2, false)
+		elif _attack_swing > 0.0:
+			QUAT.play_anim(_anim_player, ["Sword_Slash", "Sword_Attack", "Dagger_Attack", "Staff_Attack", "Attack", "Punch"], 1.25, false)
+		elif _dash_timer > 0.0 or _jump_y > 0.08:
+			QUAT.play_anim(_anim_player, ["Roll", "Run", "Walk"], 1.3, false)
+		elif _is_moving:
+			if _is_sprinting:
+				QUAT.play_anim(_anim_player, ["Run", "Run_Weapon", "Walk"], 1.15, true)
+			else:
+				QUAT.play_anim(_anim_player, ["Walk", "Run"], 1.0, true)
+		else:
+			if _is_defending:
+				QUAT.play_anim(_anim_player, ["Idle_Attacking", "Idle_Weapon", "Idle"], 1.0, true)
+			else:
+				QUAT.play_anim(_anim_player, ["Idle", "Idle_Neutral"], 1.0, true)
 
 
 func _handle_local_movement(delta: float) -> void:
@@ -529,7 +458,6 @@ func _handle_local_movement(delta: float) -> void:
 	if _dash_cooldown > 0.0:
 		_dash_cooldown -= delta
 
-	# Orientar entrada al yaw de la camara 3D
 	var input_vec := Vector3.ZERO
 	if raw_in != Vector2.ZERO:
 		var rn := raw_in.normalized()
@@ -539,6 +467,7 @@ func _handle_local_movement(delta: float) -> void:
 
 	_is_moving = input_vec.length() > 0.01
 	if _is_moving:
+		_desired_yaw = atan2(input_vec.x, input_vec.z)
 		if absf(input_vec.x) > absf(input_vec.z):
 			_facing_col = 3 if input_vec.x > 0.0 else 2
 		else:
@@ -573,22 +502,18 @@ func _handle_local_movement(delta: float) -> void:
 func perform_attack_or_gather() -> void:
 	if _attack_cd > 0.0:
 		return
-	_attack_duration = 0.28 if equipped_weapon in ["axe", "bone"] else (0.20 if equipped_weapon == "spear" else 0.24)
-	_attack_cd = _attack_duration + 0.06
+	_attack_duration = 0.36
+	_attack_cd = 0.38
 	_attack_swing = _attack_duration
 
 	var mouse_pt := get_mouse_world_point()
 	var aim := Vector3(mouse_pt.x - global_position.x, 0.0, mouse_pt.z - global_position.z)
 	if aim.length() < 0.05:
-		aim = Vector3(0, 0, 1)
+		aim = Vector3(sin(_desired_yaw), 0.0, cos(_desired_yaw))
 	else:
 		aim = aim.normalized()
+	_desired_yaw = atan2(aim.x, aim.z)
 	_swing_angle = atan2(aim.z, aim.x)
-
-	if absf(aim.x) > absf(aim.z):
-		_facing_col = 3 if aim.x > 0.0 else 2
-	else:
-		_facing_col = 0 if aim.z > 0.0 else 1
 
 	var reach := 2.75 if equipped_weapon in ["book", "spear"] else 2.25
 	var dmg := int(round(base_attack * (1.35 if equipped_weapon in ["axe", "bone"] else 1.0)))
@@ -898,7 +823,7 @@ func apply_damage(amount: int) -> void:
 		_defend_flash = 0.18
 	var final_dmg := maxi(1, mitigated - armor)
 	hp = clampi(hp - final_dmg, 0, max_hp)
-	_hit_flash = 0.16
+	_hit_flash = 0.22
 	trigger_camera_shake(0.16 if _is_defending else 0.34)
 	if hp == 0:
 		hp = max_hp
@@ -954,14 +879,7 @@ func _update_camera(delta: float) -> void:
 	_cam_dist = lerpf(_cam_dist, _cam_target_dist, clampf(delta * 8.0, 0.0, 1.0))
 	_cam_yaw = lerpf(_cam_yaw, _cam_target_yaw, clampf(delta * 10.0, 0.0, 1.0))
 
-	var facing_vec := Vector3(0, 0, 1)
-	if _facing_col == 1:
-		facing_vec = Vector3(0, 0, -1)
-	elif _facing_col == 2:
-		facing_vec = Vector3(-1, 0, 0)
-	elif _facing_col == 3:
-		facing_vec = Vector3(1, 0, 0)
-
+	var facing_vec := Vector3(sin(_desired_yaw), 0.0, cos(_desired_yaw))
 	var desired_look := facing_vec * (0.85 if _is_moving else 0.35)
 	_cam_look_offset = _cam_look_offset.lerp(desired_look, clampf(delta * 5.0, 0.0, 1.0))
 

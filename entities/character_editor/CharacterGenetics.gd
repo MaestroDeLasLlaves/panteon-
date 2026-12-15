@@ -38,6 +38,8 @@ const EYE_PALETTE := [
 	Color("#5a3b22"), Color("#d49c24"), Color("#3b8256"),
 	Color("#3878a8"), Color("#56a8d8"), Color("#8c4488"),
 ]
+const MODEL_IDS_M := ["Adventurer", "Warrior", "Ranger", "Rogue", "Cleric", "Monk", "Wizard", "King", "Farmer", "Worker"]
+const MODEL_IDS_F := ["Woman_Adventurer", "Woman_Medieval", "Woman_Witch", "Woman_Worker"]
 const CLOTH_PALETTE := [
 	Color("#7c5438"), Color("#d6ccb8"), Color("#4f5d48"),
 	Color("#b89c78"), Color("#3b6492"), Color("#8e3c42"),
@@ -107,6 +109,7 @@ static func create_default() -> Dictionary:
 		"cape": 0,
 		"cloth_color_a": CLOTH_PALETTE[0],
 		"cloth_color_b": CLOTH_PALETTE[2],
+		"model_id": "Adventurer",
 	}
 
 
@@ -257,7 +260,28 @@ static func create_villager_genetics(village_id: int, rng: RandomNumberGenerator
 
 	g["cloth_color_a"] = CLOTH_PALETTE[rng.randi() % CLOTH_PALETTE.size()]
 	g["cloth_color_b"] = CLOTH_PALETTE[rng.randi() % CLOTH_PALETTE.size()]
+	g["model_id"] = resolve_model_id(g, rng)
 	return g
+
+
+static func resolve_model_id(g: Dictionary, rng: RandomNumberGenerator = null) -> String:
+	var is_f := int(g.get("sex", 0)) == 1
+	if is_f:
+		var prof := str(g.get("profession", ""))
+		if prof in ["Erudito", "Artista"] and randf() < 0.5:
+			return "Woman_Witch"
+		var pool_f := MODEL_IDS_F
+		return pool_f[rng.randi() % pool_f.size()] if rng else pool_f[0]
+	var prof_m := str(g.get("profession", ""))
+	match prof_m:
+		"Guardia": return "Warrior"
+		"Cazador": return "Ranger"
+		"Astuto": return "Rogue"
+		"Monje": return "Monk"
+		"Erudito": return "Wizard"
+		"Herrero", "Mercader": return "Worker"
+		"Labrador": return "Farmer"
+		_: return "Adventurer"
 
 
 static func randomize_with_locks(current: Dictionary, locks: Dictionary) -> Dictionary:
@@ -329,6 +353,8 @@ static func randomize_with_locks(current: Dictionary, locks: Dictionary) -> Dict
 		sync_legacy_cloth_slots(g)
 		g["cloth_color_a"] = CLOTH_PALETTE[rng.randi() % CLOTH_PALETTE.size()]
 		g["cloth_color_b"] = CLOTH_PALETTE[rng.randi() % CLOTH_PALETTE.size()]
+		var pool_all := MODEL_IDS_F if int(g.get("sex", 0)) == 1 else MODEL_IDS_M
+		g["model_id"] = pool_all[rng.randi() % pool_all.size()]
 
 	return g
 

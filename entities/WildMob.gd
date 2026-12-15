@@ -1,15 +1,9 @@
 extends Node3D
-## Criatura salvaje en 3D con billboard Sprite3D cel-shaded, combate real y huida/persecucion.
+## Criatura salvaje 3D animada con modelos Quaternius (Cerdo, Ciervo, Ave, Lobo, Slime, Esqueleto, Yeti/Golem).
 
-const TEX_PIG := preload("res://assets/sprites/characters/pig_hd.png")
-const TEX_WOLF := preload("res://assets/sprites/characters/wolf_hd.png")
-const TEX_SLIME := preload("res://assets/sprites/characters/slime_hd.png")
-const TEX_DEER := preload("res://assets/sprites/characters/deer_hd.png")
-const TEX_BIRD := preload("res://assets/sprites/characters/bird_hd.png")
-const TEX_SKELETON := preload("res://assets/sprites/characters/skeleton_hd.png")
-const TEX_GOLEM := preload("res://assets/sprites/characters/golem_hd.png")
 const WATER_FX := preload("res://entities/WaterFXHelper.gd")
 const TOON_3D := preload("res://world/ToonAssets3D.gd")
+const QUAT := preload("res://world/QuaterniusCatalog.gd")
 
 var mob_name: String = "Lobo"
 var max_hp: int = 35
@@ -22,7 +16,8 @@ var drop_type: String = "comida"
 var drop_amount: int = 2
 var xp_reward: int = 18
 
-var _sprite: MeshInstance3D
+var _model_root: Node3D
+var _anim_player: AnimationPlayer
 var _shadow: MeshInstance3D
 var _hp_lbl: Label3D
 var _patrol_target: Vector3
@@ -30,13 +25,10 @@ var _attack_cd: float = 0.0
 var _attack_anim: float = 0.0
 var _flee_timer: float = 0.0
 var _hit_flash: float = 0.0
-var _walk_t: float = 0.0
-var _is_creature_64: bool = true
-var _facing_col: int = 0
 var _anim_t: float = 0.0
 var _water_depth: int = 0
 var _water_particles: CPUParticles3D
-var _sprite_h: float = 1.15
+var _desired_yaw: float = 0.0
 
 
 func setup(kind: String) -> void:
@@ -50,7 +42,6 @@ func setup(kind: String) -> void:
 			drop_type = "comida"
 			drop_amount = 2
 			xp_reward = 10
-			_is_creature_64 = true
 		"Ciervo":
 			max_hp = 30
 			damage = 0
@@ -59,7 +50,6 @@ func setup(kind: String) -> void:
 			drop_type = "comida"
 			drop_amount = 3
 			xp_reward = 15
-			_is_creature_64 = true
 		"Ave":
 			max_hp = 12
 			damage = 0
@@ -68,7 +58,6 @@ func setup(kind: String) -> void:
 			drop_type = "comida"
 			drop_amount = 1
 			xp_reward = 8
-			_is_creature_64 = true
 		"Slime":
 			max_hp = 25
 			damage = 5
@@ -76,7 +65,6 @@ func setup(kind: String) -> void:
 			drop_type = "esencia"
 			drop_amount = 1
 			xp_reward = 14
-			_is_creature_64 = true
 		"Lobo":
 			max_hp = 40
 			damage = 9
@@ -84,7 +72,6 @@ func setup(kind: String) -> void:
 			drop_type = "comida"
 			drop_amount = 2
 			xp_reward = 20
-			_is_creature_64 = true
 		"Esqueleto":
 			max_hp = 50
 			damage = 12
@@ -92,7 +79,6 @@ func setup(kind: String) -> void:
 			drop_type = "oro"
 			drop_amount = 3
 			xp_reward = 26
-			_is_creature_64 = false
 		"Golem":
 			max_hp = 95
 			damage = 16
@@ -100,39 +86,18 @@ func setup(kind: String) -> void:
 			drop_type = "piedra"
 			drop_amount = 5
 			xp_reward = 45
-			_is_creature_64 = false
 	hp = max_hp
 
 
 func _ready() -> void:
-	_shadow = TOON_3D.create_shadow_disc(0.38 if mob_name != "Golem" else 0.54)
+	_shadow = TOON_3D.create_shadow_disc(0.38 if mob_name != "Golem" else 0.56)
 	add_child(_shadow)
 
-	var tex: Texture2D = TEX_PIG
-	var vf := 10
-	var size_m := 1.10
-	if _is_creature_64:
-		if mob_name == "Lobo":
-			tex = TEX_WOLF
-			size_m = 1.18
-		elif mob_name == "Ciervo":
-			tex = TEX_DEER
-			size_m = 1.24
-		elif mob_name == "Ave":
-			tex = TEX_BIRD
-			size_m = 0.92
-		elif mob_name == "Slime":
-			tex = TEX_SLIME
-			size_m = 1.05
-	else:
-		vf = 22
-		tex = TEX_GOLEM if mob_name == "Golem" else TEX_SKELETON
-		size_m = 1.65 if mob_name == "Golem" else 1.36
+	_model_root = QUAT.spawn_mob(mob_name)
+	add_child(_model_root)
+	_anim_player = QUAT.find_animation_player(_model_root)
 
-	_sprite_h = size_m
-	_sprite = WATER_FX.create_sprite_billboard(tex, 4, vf, size_m, size_m, 0.72)
-	add_child(_sprite)
-
+	var lbl_h := 1.85 if mob_name == "Golem" else (1.45 if mob_name in ["Ciervo", "Esqueleto"] else 1.15)
 	_hp_lbl = Label3D.new()
 	_hp_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_lbl.font_size = 14
@@ -140,7 +105,7 @@ func _ready() -> void:
 	_hp_lbl.outline_size = 5
 	_hp_lbl.outline_modulate = Color(0.05, 0.06, 0.09, 0.92)
 	_hp_lbl.modulate = Color("#ffb3c1")
-	_hp_lbl.position = Vector3(0, size_m + 0.22, 0)
+	_hp_lbl.position = Vector3(0, lbl_h, 0)
 	_refresh_hp_label()
 	add_child(_hp_lbl)
 
@@ -155,7 +120,6 @@ func _refresh_hp_label() -> void:
 
 func _process(delta: float) -> void:
 	_anim_t += delta
-	_walk_t += delta * 6.5
 	if _attack_cd > 0.0:
 		_attack_cd -= delta
 	if _attack_anim > 0.0:
@@ -180,16 +144,15 @@ func _process(delta: float) -> void:
 		var dist := to_p.length()
 		if dist <= effective_aggro:
 			is_chasing = true
-			if dist > 0.95:
+			if dist > 1.05:
 				move_dir = to_p.normalized()
 				WATER_FX.move_with_world_collision(self, move_dir * move_speed * water_factor * delta, 0.30, false)
 			else:
 				if to_p.length() > 0.05:
-					var aim := to_p.normalized()
-					_facing_col = (3 if aim.x > 0.0 else 2) if absf(aim.x) > absf(aim.z) else (0 if aim.z > 0.0 else 1)
+					_desired_yaw = atan2(to_p.x, to_p.z)
 				if _attack_cd <= 0.0:
 					_attack_cd = 1.2
-					_attack_anim = 0.28
+					_attack_anim = 0.40
 					if target_player.has_method("apply_damage"):
 						target_player.apply_damage(damage)
 
@@ -217,38 +180,33 @@ func _process(delta: float) -> void:
 
 	var is_moving := move_dir != Vector3.ZERO
 	if is_moving:
-		if absf(move_dir.x) > absf(move_dir.z):
-			_facing_col = 3 if move_dir.x > 0.0 else 2
-		else:
-			_facing_col = 0 if move_dir.z > 0.0 else 1
+		_desired_yaw = atan2(move_dir.x, move_dir.z)
 
-	var cur_row := 0
-	if _is_creature_64:
-		if _water_depth >= 2:
-			cur_row = 8 + (int(floor(_anim_t * 4.5)) % 2)
+	if _model_root:
+		_model_root.rotation.y = lerp_angle(_model_root.rotation.y, _desired_yaw, clampf(delta * 10.0, 0.0, 1.0))
+		_model_root.position.y = -0.22 if _water_depth >= 3 else (-0.10 if _water_depth == 2 else 0.0)
+		var base_sc := float(QUAT.MOB_MODELS.get(mob_name, {}).get("scale", 0.45))
+		var pulse := base_sc * (1.12 if _hit_flash > 0.0 else 1.0)
+		_model_root.scale = Vector3(pulse, pulse, pulse)
+
+	if _shadow:
+		_shadow.visible = (_water_depth == 0)
+
+	if _anim_player:
+		if _hit_flash > 0.0:
+			QUAT.play_anim(_anim_player, ["HitRecieve", "HitReact", "Idle_HitReact1", "Idle"], 1.2, false)
 		elif _attack_anim > 0.0:
-			cur_row = 6 if _attack_anim > 0.14 else 7
-		elif is_moving and is_chasing:
-			cur_row = 3 + (int(floor(_walk_t * 1.4)) % 2)
+			QUAT.play_anim(_anim_player, ["Attack", "Attack_Headbutt", "Bite_Front", "Punch"], 1.2, false)
 		elif is_moving:
-			cur_row = 1 + (int(floor(_walk_t)) % 2)
-	else:
-		if _water_depth >= 3:
-			cur_row = 20 + (int(floor(_anim_t * 4.5)) % 2)
-		elif _attack_anim > 0.0:
-			var base_atk := 14 if mob_name == "Golem" else 12
-			cur_row = base_atk if _attack_anim > 0.14 else base_atk + 1
-		elif _water_depth in [1, 2] and is_moving:
-			cur_row = 19 if (int(floor(_walk_t)) % 2 == 0) else 1 + (int(floor(_walk_t)) % 4)
-		elif is_moving and is_chasing:
-			cur_row = 5 + (int(floor(_walk_t * 1.4)) % 4)
-		elif is_moving:
-			cur_row = 1 + (int(floor(_walk_t)) % 4)
+			if is_chasing:
+				QUAT.play_anim(_anim_player, ["Gallop", "Run", "Walk", "Jump"], 1.15, true)
+			else:
+				QUAT.play_anim(_anim_player, ["Walk", "Gallop", "Jump"], 1.0, true)
+		else:
+			QUAT.play_anim(_anim_player, ["Idle", "Idle_2"], 1.0, true)
 
 	if _water_particles:
 		_water_particles.emitting = (_water_depth > 0 and is_moving)
-	var cur_mod := Color(1.0, 0.55, 0.55) if _hit_flash > 0.0 else body_color
-	WATER_FX.apply_depth_pose(_sprite, _shadow, _water_depth, _anim_t, is_moving, _sprite_h, cur_mod, _hit_flash, _facing_col, cur_row, false, false)
 
 
 func _find_nearest_mortal() -> Node3D:
@@ -277,7 +235,7 @@ func _pick_patrol_point() -> void:
 
 func take_damage(dmg: int, knockback_dir: Vector3, attacker: Node = null) -> void:
 	hp -= dmg
-	_hit_flash = 0.16
+	_hit_flash = 0.18
 	_refresh_hp_label()
 	var kb := Vector3(knockback_dir.x, 0.0, knockback_dir.z)
 	if kb.length() > 0.01:

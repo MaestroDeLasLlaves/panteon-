@@ -6,6 +6,7 @@ const CHUNK_SIZE: int = 16
 const GRID_DIM: int = 16
 const RESOURCE_SCRIPT := preload("res://entities/ResourceNode.gd")
 const TOON_3D := preload("res://world/ToonAssets3D.gd")
+const QUAT := preload("res://world/QuaterniusCatalog.gd")
 const SHADER_TERRAIN_3D := preload("res://world/terrain_toon_3d.gdshader")
 const SHADER_WATER_3D := preload("res://world/water_toon_3d.gdshader")
 
@@ -409,10 +410,11 @@ func generate(coord: Vector2i, noise: FastNoiseLite, mobs_container: Node3D, mob
 					_mark_occupied_area(lx, ly, 2)
 			elif coord != Vector2i.ZERO and _can_place_ruin(wx, wy, lx, ly, elev, noise):
 				if rng.randf() < 0.038:
-					var ruin := TOON_3D.build_ruin(absi(wx + wy))
+					var ruin := QUAT.spawn_village("Temple")
 					ruin.position = Vector3(x0 + 0.5, y_c, z0 + 0.5)
+					ruin.rotation.y = float((wx + wy) % 4) * (PI * 0.5)
 					_props_root.add_child(ruin)
-					_add_box_collider(Vector3(x0 + 0.5, y_c + 0.6, z0 + 0.5), Vector3(2.5, 1.5, 1.6))
+					_add_box_collider(Vector3(x0 + 0.5, y_c + 0.8, z0 + 0.5), Vector3(2.4, 2.0, 2.4))
 					_mark_occupied_area(lx, ly, 2)
 
 	var terrain_mesh := MeshInstance3D.new()
@@ -473,16 +475,27 @@ func _place_cliff_features(wx: int, wy: int, lx: int, wall_ly: int, elev: int, e
 
 
 func _paint_central_village() -> void:
-	_stamp_village_house(Vector2i(3, 2))
-	_stamp_village_house(Vector2i(10, 2))
+	_stamp_village_building("House_1", Vector2i(3, 2))
+	_stamp_village_building("House_2", Vector2i(10, 2))
+	_stamp_village_building("Market", Vector2i(2, 10))
+	_stamp_village_building("Windmill", Vector2i(11, 10))
+
+	# Barriles y cajas decorativas junto al mercado
+	for bpos in [Vector3(5.6, 0.0, 4.6), Vector3(10.2, 0.0, 4.6)]:
+		var barrel := QUAT.spawn_village("Barrel")
+		barrel.position = bpos
+		_props_root.add_child(barrel)
+		var crate := QUAT.spawn_village("Crate")
+		crate.position = bpos + Vector3(0.65, 0.0, 0.1)
+		_props_root.add_child(crate)
 
 
-func _stamp_village_house(top_left: Vector2i) -> void:
-	var house_pos := Vector3(float(top_left.x) + 1.5, 0.0, float(top_left.y) + 2.0)
-	var house := TOON_3D.build_village_house()
-	house.position = house_pos
-	_props_root.add_child(house)
-	_add_box_collider(house_pos + Vector3(0.0, 0.9, 0.0), Vector3(3.3, 1.8, 2.5))
+func _stamp_village_building(kind: String, top_left: Vector2i) -> void:
+	var b_pos := Vector3(float(top_left.x) + 1.5, 0.0, float(top_left.y) + 2.0)
+	var bldg := QUAT.spawn_village(kind)
+	bldg.position = b_pos
+	_props_root.add_child(bldg)
+	_add_box_collider(b_pos + Vector3(0.0, 1.0, 0.0), Vector3(2.8, 2.0, 2.4))
 	for dx in range(-1, 3):
 		for dy in range(-1, 3):
 			_occupied_cells[Vector2i(top_left.x + 1 + dx, top_left.y + 1 + dy)] = true
@@ -680,10 +693,11 @@ func _spawn_resources(rng: RandomNumberGenerator) -> void:
 		var res_kind := "arbol"
 		if tb == "Montana Rocosa":
 			if elev >= 5 and rng.randf() < 0.30:
-				var b := TOON_3D.build_boulder(false, 1.2)
+				var b := QUAT.spawn_nature("Rock_Group")
 				b.position = pos3
+				b.rotation.y = rng.randf_range(0.0, TAU)
 				_props_root.add_child(b)
-				_add_cylinder_collider(pos3 + Vector3(0, 0.5, 0), 0.55)
+				_add_cylinder_collider(pos3 + Vector3(0, 0.5, 0), 0.65)
 				_occupied_cells[cell] = true
 				spawned += 1
 				continue
@@ -700,10 +714,11 @@ func _spawn_resources(rng: RandomNumberGenerator) -> void:
 			res_kind = "pino" if rng.randf() < 0.45 else ("arbol" if rng.randf() < 0.85 else "bayas")
 		elif tb == "Desierto Dorado":
 			if rng.randf() < 0.25:
-				var sb := TOON_3D.build_boulder(true, 1.0)
+				var sb := QUAT.spawn_nature("Rock_2", Color("#d8a66c"))
 				sb.position = pos3
+				sb.rotation.y = rng.randf_range(0.0, TAU)
 				_props_root.add_child(sb)
-				_add_cylinder_collider(pos3 + Vector3(0, 0.4, 0), 0.46)
+				_add_cylinder_collider(pos3 + Vector3(0, 0.4, 0), 0.52)
 				_occupied_cells[cell] = true
 				spawned += 1
 				continue

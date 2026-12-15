@@ -53,6 +53,17 @@ var music_volume_db: float = -14.0
 var music_muted: bool = false
 var vsync_enabled: bool = true
 
+var player_appearance: Dictionary = {
+	"model_id": "Adventurer",
+	"sex": 0,
+	"skin_tone": Color("#f2c29b"),
+	"hair_color": Color("#6e482e"),
+	"cloth_color_a": Color("#3b8256"),
+	"cloth_color_b": Color("#7c5438"),
+	"left_eye_color": Color("#2b2426"),
+	"char_name": "Viajero",
+}
+
 const SETTINGS_PATH := "user://settings.cfg"
 
 var chronicles: Array[String] = []
