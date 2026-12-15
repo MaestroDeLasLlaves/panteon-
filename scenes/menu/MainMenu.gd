@@ -3,7 +3,7 @@ extends Control
 
 const BACKDROP_SCRIPT := preload("res://scenes/menu/MenuBackdrop.gd")
 const CHUNK_CLASS := preload("res://world/WorldChunk.gd")
-const MUSIC_MENU := preload("res://assets/audio/theme_dream.ogg")
+const MUSIC_MENU := preload("res://assets/audio/menu_awake.mp3")
 
 const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
 const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green_hd.png")
@@ -93,6 +93,8 @@ func _ready() -> void:
 	_bgm.stream = MUSIC_MENU
 	_bgm.volume_db = WorldState.music_volume_db
 	if _bgm.stream is AudioStreamOggVorbis:
+		_bgm.stream.loop = true
+	elif _bgm.stream is AudioStreamMP3:
 		_bgm.stream.loop = true
 	add_child(_bgm)
 	_bgm.play()
