@@ -48,15 +48,15 @@ func _evaluate_desired_track() -> String:
 	if lp == null:
 		return "aldea"
 
-	var lp_pos: Vector2 = lp.global_position
+	var lp_pos: Vector3 = lp.global_position
 
 	# 1. Detectar enemigos cercanos (combate) si el jugador no es Dios
 	if int(lp.get("role")) != WorldState.Role.DIOS:
 		var mobs_node := map.get_node_or_null("Mobs")
 		if mobs_node:
 			for m in mobs_node.get_children():
-				var m_node := m as Node2D
-				if m_node and m_node.global_position.distance_to(lp_pos) <= 230.0:
+				var m_node := m as Node3D
+				if m_node and m_node.global_position.distance_to(lp_pos) <= 7.2:
 					_combat_hold_timer = 4.5
 					return "combate"
 		if _combat_hold_timer > 0.0:
