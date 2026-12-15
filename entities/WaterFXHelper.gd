@@ -145,10 +145,10 @@ static func query_ground_state(entity: Node3D) -> Dictionary:
 	return {"biome": "Pradera", "elev": 2}
 
 
-static func move_with_world_collision(entity: Node3D, delta_xz: Vector3, radius: float = 0.32, ignore_collision: bool = false) -> Vector3:
+static func move_with_world_collision(entity: Node3D, delta_xz: Vector3, radius: float = 0.32, ignore_collision: bool = false, jump_height: float = 0.0) -> Vector3:
 	var map := _get_world_map(entity)
 	if map and map.has_method("move_entity_with_collision"):
-		return map.move_entity_with_collision(entity, delta_xz, radius, ignore_collision)
+		return map.move_entity_with_collision(entity, delta_xz, radius, ignore_collision, jump_height)
 	entity.position += delta_xz
 	return delta_xz
 

@@ -511,7 +511,7 @@ func _handle_local_movement(delta: float) -> void:
 
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
-		var dm := WATER_FX.move_with_world_collision(self, _dash_dir * move_speed * 2.0 * delta, 0.30, role == WorldState.Role.DIOS)
+		var dm := WATER_FX.move_with_world_collision(self, _dash_dir * move_speed * 2.0 * delta, 0.30, role == WorldState.Role.DIOS, _jump_y)
 		_actual_move_speed = Vector2(dm.x, dm.z).length() / maxf(delta, 0.001)
 	elif _is_moving:
 		var water_factor := 1.0
@@ -526,7 +526,7 @@ func _handle_local_movement(delta: float) -> void:
 				water_factor = 0.86
 		var stance_mult := 0.58 if _is_defending else (1.55 if _is_sprinting else 1.0)
 		var final_speed := move_speed * (2.2 if role == WorldState.Role.DIOS else speed_multiplier * water_factor * stance_mult)
-		var moved := WATER_FX.move_with_world_collision(self, input_vec * final_speed * delta, 0.30, role == WorldState.Role.DIOS)
+		var moved := WATER_FX.move_with_world_collision(self, input_vec * final_speed * delta, 0.30, role == WorldState.Role.DIOS, _jump_y)
 		_actual_move_speed = Vector2(moved.x, moved.z).length() / maxf(delta, 0.001)
 
 

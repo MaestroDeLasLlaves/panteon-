@@ -42,15 +42,15 @@ void fragment() {
 	float blade = smoothstep(0.62, 0.78, n_tuft) * 0.05;
 	col = clamp(col + brush + blade, 0.0, 1.0);
 
-	// Orilla de arena humeda automatica al acercarse al nivel del agua (y = -0.18)
-	float shore_band = (1.0 - smoothstep(-0.22, 0.05, v_world_pos.y)) * smoothstep(-0.55, -0.22, v_world_pos.y);
-	vec3 wet_sand = vec3(0.76, 0.64, 0.43);
-	col = mix(col, wet_sand, clamp(shore_band * 0.68, 0.0, 0.68));
+	// Orilla de arena humeda automatica al acercarse al nivel del agua (y = -0.35)
+	float shore_band = (1.0 - smoothstep(-0.38, -0.05, v_world_pos.y)) * smoothstep(-0.82, -0.38, v_world_pos.y);
+	vec3 wet_sand = vec3(0.75, 0.62, 0.42);
+	col = mix(col, wet_sand, clamp(shore_band * 0.72, 0.0, 0.72));
 
 	// Laderas inclinadas se vuelven automaticamente acantilado rocoso cel-shaded
-	float slope = 1.0 - smoothstep(0.64, 0.86, clamp(v_world_normal.y, 0.0, 1.0));
-	float strata = sin(v_world_pos.y * 10.0 + n_macro * 2.2) * 0.5 + 0.5;
-	vec3 cliff_col = mix(vec3(0.41, 0.36, 0.32), vec3(0.50, 0.45, 0.40), strata);
+	float slope = 1.0 - smoothstep(0.60, 0.84, clamp(v_world_normal.y, 0.0, 1.0));
+	float strata = sin(v_world_pos.y * 8.0 + n_macro * 2.4) * 0.5 + 0.5;
+	vec3 cliff_col = mix(vec3(0.40, 0.35, 0.31), vec3(0.51, 0.46, 0.41), strata);
 	col = mix(col, cliff_col, clamp(slope * 0.92, 0.0, 0.92));
 
 	ALBEDO = col;

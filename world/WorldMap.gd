@@ -345,7 +345,9 @@ func get_ground_y_at(pos: Vector3) -> float:
 		var chunk = _loaded_chunks[c]
 		if chunk.has_method("get_ground_y_at"):
 			return chunk.get_ground_y_at(pos - chunk.position)
-	return 0.0
+	if _noise != null:
+		return CHUNK_SCRIPT.sample_height_at(pos.x, pos.z, _noise)
+	return 0.35
 
 
 func _is_phys_blocked(world_pos: Vector3, radius: float, push_dir_x: float = 0.0) -> bool:
@@ -354,7 +356,7 @@ func _is_phys_blocked(world_pos: Vector3, radius: float, push_dir_x: float = 0.0
 	var gy := get_ground_y_at(world_pos)
 	_query_sphere.radius = radius
 	_shape_query.shape = _query_sphere
-	_shape_query.transform = Transform3D(Basis.IDENTITY, Vector3(world_pos.x, gy + 0.65, world_pos.z))
+	_shape_query.transform = Transform3D(Basis.IDENTITY, Vector3(world_pos.x, gy + 0.52, world_pos.z))
 	var hits := get_world_3d().direct_space_state.intersect_shape(_shape_query, 1)
 	if not hits.is_empty() and absf(push_dir_x) > 0.01:
 		var col_node := hits[0].get("collider") as Node
@@ -366,17 +368,43 @@ func _is_phys_blocked(world_pos: Vector3, radius: float, push_dir_x: float = 0.0
 	return not hits.is_empty()
 
 
-func _can_traverse_step(from_pos: Vector3, to_pos: Vector3) -> bool:
-	var e_from := get_elevation_at(from_pos)
-	var e_to := get_elevation_at(to_pos)
-	if e_from <= 2 and e_to <= 2:
+func _can_traverse_step(from_pos: Vector3, to_pos: Vector3, jump_height: float = 0.0) -> bool:
+	if is_climbable_at(from_pos) or is_climbable_at(to_pos) or is_bridge_at(from_pos) or is_bridge_at(to_pos):
 		return true
-	if e_from == e_to:
-		return true
-	return is_climbable_at(from_pos) or is_climbable_at(to_pos) or is_bridge_at(from_pos) or is_bridge_at(to_pos)
+	var y_from := get_ground_y_at(from_pos)
+	var y_to := get_ground_y_at(to_pos)
+	var dy := y_to - y_from
+	var d_xz := maxf(Vector2(to_pos.x - from_pos.x, to_pos.z - from_pos.z).length(), 0.02)
+
+	# Subida continua segun pendiente real (~38 grados caminables) + altura de salto real
+	var max_up := 0.16 + d_xz * 0.78 + maxf(jump_height, 0.0)
+	if dy > max_up:
+		return false
+
+	# Evitar caer por precipicios muy verticales sin saltar o usar escaleras
+	if jump_height <= 0.06 and dy < -0.55 and (-dy / d_xz) > 2.15:
+		return false
+	return true
 
 
-func move_entity_with_collision(entity: Node3D, delta_xz: Vector3, radius: float = 0.30, ignore_collision: bool = false) -> Vector3:
+func _get_height_slide_vec(cur: Vector3, delta_xz: Vector3, jump_height: float) -> Vector3:
+	var gx := get_ground_y_at(cur + Vector3(0.28, 0.0, 0.0)) - get_ground_y_at(cur - Vector3(0.28, 0.0, 0.0))
+	var gz := get_ground_y_at(cur + Vector3(0.0, 0.0, 0.28)) - get_ground_y_at(cur - Vector3(0.0, 0.0, 0.28))
+	var grad := Vector2(gx, gz)
+	if grad.length() < 0.001:
+		return Vector3.ZERO
+	var n := grad.normalized()
+	var d2 := Vector2(delta_xz.x, delta_xz.z)
+	var proj := d2 - n * d2.dot(n)
+	var slide := Vector3(proj.x, 0.0, proj.y)
+	if slide.length() < 0.0005:
+		return Vector3.ZERO
+	if _can_traverse_step(cur, cur + slide, jump_height):
+		return slide
+	return Vector3.ZERO
+
+
+func move_entity_with_collision(entity: Node3D, delta_xz: Vector3, radius: float = 0.30, ignore_collision: bool = false, jump_height: float = 0.0) -> Vector3:
 	if ignore_collision or (absf(delta_xz.x) < 0.0001 and absf(delta_xz.z) < 0.0001):
 		entity.position.x += delta_xz.x
 		entity.position.z += delta_xz.z
@@ -386,15 +414,25 @@ func move_entity_with_collision(entity: Node3D, delta_xz: Vector3, radius: float
 	var cur := start
 	var already_stuck := _is_phys_blocked(start, radius)
 
-	if absf(delta_xz.x) > 0.0001:
-		var try_x := cur + Vector3(delta_xz.x, 0.0, 0.0)
-		if _can_traverse_step(cur, try_x) and (already_stuck or not _is_phys_blocked(try_x, radius, delta_xz.x)):
-			cur = try_x
+	var try_full := cur + delta_xz
+	if _can_traverse_step(cur, try_full, jump_height) and (already_stuck or not _is_phys_blocked(try_full, radius, delta_xz.x)):
+		cur = try_full
+	else:
+		if absf(delta_xz.x) > 0.0001:
+			var try_x := cur + Vector3(delta_xz.x, 0.0, 0.0)
+			if _can_traverse_step(cur, try_x, jump_height) and (already_stuck or not _is_phys_blocked(try_x, radius, delta_xz.x)):
+				cur = try_x
 
-	if absf(delta_xz.z) > 0.0001:
-		var try_z := cur + Vector3(0.0, 0.0, delta_xz.z)
-		if _can_traverse_step(cur, try_z) and (already_stuck or not _is_phys_blocked(try_z, radius, delta_xz.x)):
-			cur = try_z
+		if absf(delta_xz.z) > 0.0001:
+			var try_z := cur + Vector3(0.0, 0.0, delta_xz.z)
+			if _can_traverse_step(cur, try_z, jump_height) and (already_stuck or not _is_phys_blocked(try_z, radius, delta_xz.x)):
+				cur = try_z
+
+		# Deslizamiento suave paralelo a la ladera si chocamos contra una pendiente escarpada
+		if cur.is_equal_approx(start):
+			var slide := _get_height_slide_vec(cur, delta_xz, jump_height)
+			if slide != Vector3.ZERO and (already_stuck or not _is_phys_blocked(cur + slide, radius, slide.x)):
+				cur += slide
 
 	entity.position.x = cur.x
 	entity.position.z = cur.z
@@ -435,9 +473,9 @@ func _spawn_initial_village() -> void:
 		villager.set_script(VILLAGER_SCRIPT)
 		villager.set("village_id", 4 if i >= 8 else 0)
 		if i % 2 == 0:
-			villager.position = Vector3(randf_range(7.0, 9.0), 0.0, randf_range(5.0, 11.5))
+			villager.position = Vector3(randf_range(7.0, 9.0), 0.35, randf_range(5.4, 10.6))
 		else:
-			villager.position = Vector3(randf_range(4.5, 11.8), 0.0, randf_range(7.2, 8.8))
+			villager.position = Vector3(randf_range(5.4, 10.6), 0.35, randf_range(7.2, 8.8))
 		villager.name = "Aldeano_%d" % (i + 1)
 		_entities_container.add_child(villager)
 
@@ -467,7 +505,9 @@ func _sync_player_avatars(players_dict: Dictionary) -> void:
 			avatar.set("player_name", str(p_data.get("name", "Jugador")))
 			avatar.set("role", int(p_data.get("role", WorldState.Role.MORTAL)))
 			avatar.set("is_local_player", int(pid) == my_id)
-			avatar.position = Vector3(8.0 + randf_range(-1.2, 1.2), 0.0, 8.0 + randf_range(-1.2, 1.2))
+			var sp := Vector3(8.0 + randf_range(-1.2, 1.2), 0.0, 8.0 + randf_range(-1.2, 1.2))
+			sp.y = get_ground_y_at(sp)
+			avatar.position = sp
 			_players_container.add_child(avatar)
 			if int(pid) == my_id:
 				local_player = avatar
