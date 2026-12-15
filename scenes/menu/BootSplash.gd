@@ -3,6 +3,7 @@ extends Control
 
 const MAIN_MENU_PATH := "res://scenes/menu/MainMenu.tscn"
 const LOGO_TEX := preload("res://assets/sprites/ui/panteon_logo.png")
+const ZELDA_THEME := preload("res://ui/ZeldaTheme.gd")
 
 const BOOT_STEPS: Array[String] = [
 	"Despertando el Panteon...",
@@ -74,8 +75,7 @@ func _build_ui() -> void:
 	var sub := Label.new()
 	sub.text = "MUNDO SIN GUION  •  DIOSES, MORTALES Y CAOS"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", Color("#b8c4d9"))
+	ZELDA_THEME.style_label(sub, 15, Color("#ffd166"))
 	_logo_box.add_child(sub)
 
 	var tw := create_tween()
@@ -102,15 +102,13 @@ func _build_ui() -> void:
 	_status_lbl = Label.new()
 	_status_lbl.text = BOOT_STEPS[0]
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_lbl.add_theme_font_size_override("font_size", 12)
-	_status_lbl.add_theme_color_override("font_color", Color("#8d99ae"))
+	ZELDA_THEME.style_label(_status_lbl, 13, Color("#fff6d6"))
 	v.add_child(_status_lbl)
 
 	var skip_lbl := Label.new()
 	skip_lbl.text = "Pulsa cualquier tecla o click para continuar"
 	skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	skip_lbl.add_theme_font_size_override("font_size", 11)
-	skip_lbl.add_theme_color_override("font_color", Color("#4b5870"))
+	ZELDA_THEME.style_label(skip_lbl, 11, Color("#b8c4d9"))
 	v.add_child(skip_lbl)
 
 	_fade_rect = ColorRect.new()

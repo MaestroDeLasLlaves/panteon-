@@ -3,6 +3,7 @@ extends Control
 
 const BACKDROP_SCRIPT := preload("res://scenes/menu/MenuBackdrop.gd")
 const CHUNK_CLASS := preload("res://world/WorldChunk.gd")
+const ZELDA_THEME := preload("res://ui/ZeldaTheme.gd")
 const MUSIC_MENU := preload("res://assets/audio/menu_awake.mp3")
 
 const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
@@ -162,11 +163,12 @@ func _style_btn(btn: Button, font_sz: int = 13, accent: Color = Color("#6b778d")
 	btn.add_theme_stylebox_override("normal", n)
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_font_override("font", ZELDA_THEME.get_adventure_font())
 	btn.add_theme_font_size_override("font_size", font_sz)
-	btn.add_theme_color_override("font_color", Color("#f6f2e9"))
+	btn.add_theme_color_override("font_color", Color("#fff6d6"))
 	btn.add_theme_color_override("font_hover_color", Color("#ffd166"))
-	btn.add_theme_color_override("font_outline_color", Color("#0b0e14"))
-	btn.add_theme_constant_override("outline_size", 2)
+	btn.add_theme_color_override("font_outline_color", Color("#1c120a"))
+	btn.add_theme_constant_override("outline_size", 3)
 
 
 func _style_input(inp: Control) -> void:
@@ -174,15 +176,13 @@ func _style_input(inp: Control) -> void:
 	sb.set_border_width_all(1)
 	sb.shadow_size = 0
 	inp.add_theme_stylebox_override("normal", sb)
+	inp.add_theme_font_override("font", ZELDA_THEME.get_adventure_font())
 	inp.add_theme_font_size_override("font_size", 13)
-	inp.add_theme_color_override("font_color", Color("#f6f2e9"))
+	inp.add_theme_color_override("font_color", Color("#fff6d6"))
 
 
-func _style_lbl(lbl: Label, sz: int = 13, col: Color = Color("#f6f2e9")) -> void:
-	lbl.add_theme_font_size_override("font_size", sz)
-	lbl.add_theme_color_override("font_color", col)
-	lbl.add_theme_color_override("font_outline_color", Color("#0b0e14"))
-	lbl.add_theme_constant_override("outline_size", 2)
+func _style_lbl(lbl: Label, sz: int = 13, col: Color = Color("#fff6d6")) -> void:
+	ZELDA_THEME.style_label(lbl, sz, col)
 
 
 func _build_main_page() -> void:
