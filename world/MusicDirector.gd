@@ -99,7 +99,7 @@ func _switch_to(key: String) -> void:
 	if _fade_tween and _fade_tween.is_valid():
 		_fade_tween.kill()
 
-	var target_vol := WorldState.music_volume_db
+	var target_vol := -80.0 if WorldState.music_muted else WorldState.music_volume_db
 	if _player.playing:
 		_fade_tween = create_tween()
 		_fade_tween.tween_property(_player, "volume_db", -36.0, 0.55)

@@ -50,12 +50,42 @@ var mob_aggro_multiplier: float = 1.0
 var pending_auto_host: bool = false
 var pending_join_ip: String = ""
 var music_volume_db: float = -14.0
+var music_muted: bool = false
+var vsync_enabled: bool = true
+
+const SETTINGS_PATH := "user://settings.cfg"
 
 var chronicles: Array[String] = []
 var relics: Array[Dictionary] = []
 
 var _mana_regen_accum: float = 0.0
 var _time_emit_accum: float = 0.0
+
+
+func _ready() -> void:
+	load_user_settings()
+
+
+func load_user_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	music_volume_db = float(cfg.get_value("audio", "music_volume_db", -14.0))
+	music_muted = bool(cfg.get_value("audio", "music_muted", false))
+	vsync_enabled = bool(cfg.get_value("video", "vsync", true))
+	var is_fs := bool(cfg.get_value("video", "fullscreen", false))
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
+	if is_fs:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func save_user_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music_volume_db", music_volume_db)
+	cfg.set_value("audio", "music_muted", music_muted)
+	cfg.set_value("video", "vsync", vsync_enabled)
+	cfg.set_value("video", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
+	cfg.save(SETTINGS_PATH)
 
 
 func _process(delta: float) -> void:

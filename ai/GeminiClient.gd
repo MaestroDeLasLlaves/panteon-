@@ -36,6 +36,10 @@ func has_valid_key() -> bool:
 	return api_key.strip_edges() != ""
 
 
+func reload_credentials() -> void:
+	_load_credentials()
+
+
 func send_player_intent(player_name: String, role_name: String, intent: String, action_mode: String = "libre") -> void:
 	if not has_valid_key():
 		_emit_and_sync(_build_local_simulation(player_name, role_name, intent, action_mode))

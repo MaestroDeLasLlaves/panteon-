@@ -55,8 +55,8 @@ const PRESET_WORLDS: Array[Dictionary] = [
 var _bgm: AudioStreamPlayer
 var _main_page: Control
 var _worlds_page: Control
-var _join_popup: PanelContainer
-var _settings_popup: PanelContainer
+var _join_popup: Control
+var _settings_popup: Control
 
 var _name_input: LineEdit
 var _role_select: OptionButton
@@ -79,7 +79,12 @@ var _world_info_label: Label
 # Unirse / Ajustes
 var _join_ip_input: LineEdit
 var _vol_slider: HSlider
+var _vol_pct_lbl: Label
+var _mute_btn: Button
+var _vsync_btn: Button
 var _api_status_label: Label
+var _api_key_input: LineEdit
+var _model_select: OptionButton
 
 
 func _ready() -> void:
@@ -91,7 +96,7 @@ func _ready() -> void:
 
 	_bgm = AudioStreamPlayer.new()
 	_bgm.stream = MUSIC_MENU
-	_bgm.volume_db = WorldState.music_volume_db
+	_bgm.volume_db = -80.0 if WorldState.music_muted else WorldState.music_volume_db
 	if _bgm.stream is AudioStreamOggVorbis:
 		_bgm.stream.loop = true
 	elif _bgm.stream is AudioStreamMP3:
@@ -649,16 +654,25 @@ func _save_worlds_to_disk() -> void:
 
 
 func _build_join_popup() -> void:
-	_join_popup = PanelContainer.new()
-	_join_popup.position = Vector2(410, 225)
-	_join_popup.size = Vector2(460, 210)
-	_join_popup.visible = false
-	_join_popup.add_theme_stylebox_override("panel", _make_card_box())
-	add_child(_join_popup)
+	var overlay := ColorRect.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.02, 0.03, 0.06, 0.72)
+	overlay.visible = false
+	add_child(overlay)
+	_join_popup = overlay
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(460, 210)
+	card.add_theme_stylebox_override("panel", _make_card_box())
+	center.add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	_join_popup.add_child(v)
+	card.add_child(v)
 
 	var lbl := Label.new()
 	lbl.text = "UNIRSE A MUNDO MULTIJUGADOR (PUERTO 7777)"
@@ -692,59 +706,197 @@ func _build_join_popup() -> void:
 
 
 func _build_settings_popup() -> void:
-	_settings_popup = PanelContainer.new()
-	_settings_popup.position = Vector2(390, 185)
-	_settings_popup.size = Vector2(500, 280)
-	_settings_popup.visible = false
-	_settings_popup.add_theme_stylebox_override("panel", _make_card_box())
-	add_child(_settings_popup)
+	var overlay := ColorRect.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.02, 0.03, 0.06, 0.75)
+	overlay.visible = false
+	add_child(overlay)
+	_settings_popup = overlay
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(580, 480)
+	card.add_theme_stylebox_override("panel", _make_card_box())
+	center.add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	_settings_popup.add_child(v)
+	v.add_theme_constant_override("separation", 9)
+	card.add_child(v)
 
 	var lbl := Label.new()
-	lbl.text = "AJUSTES Y ESTADO DE IA"
-	_style_lbl(lbl, 14, Color("#ffd166"))
+	lbl.text = "AJUSTES DE AUDIO, VIDEO E IA (GEMINI)"
+	_style_lbl(lbl, 15, Color("#ffd166"))
 	v.add_child(lbl)
 
 	_add_divider(v)
 
-	var vol_lbl := Label.new()
-	vol_lbl.text = "Volumen de Musica"
-	_style_lbl(vol_lbl, 12, Color("#e5dfd3"))
-	v.add_child(vol_lbl)
+	# Audio
+	var audio_hdr := Label.new()
+	audio_hdr.text = "AUDIO"
+	_style_lbl(audio_hdr, 12, Color("#90e0ef"))
+	v.add_child(audio_hdr)
+
+	var vol_row := HBoxContainer.new()
+	vol_row.add_theme_constant_override("separation", 10)
+	v.add_child(vol_row)
 
 	_vol_slider = HSlider.new()
+	_vol_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_vol_slider.min_value = -36.0
 	_vol_slider.max_value = 0.0
 	_vol_slider.value = WorldState.music_volume_db
 	_vol_slider.value_changed.connect(func(val):
 		WorldState.music_volume_db = val
-		_bgm.volume_db = val
+		if not WorldState.music_muted:
+			_bgm.volume_db = val
+		_update_settings_labels()
 	)
-	v.add_child(_vol_slider)
+	vol_row.add_child(_vol_slider)
+
+	_vol_pct_lbl = Label.new()
+	_vol_pct_lbl.custom_minimum_size = Vector2(46, 0)
+	_style_lbl(_vol_pct_lbl, 12, Color("#ffd166"))
+	vol_row.add_child(_vol_pct_lbl)
+
+	_mute_btn = Button.new()
+	_style_btn(_mute_btn, 11)
+	_mute_btn.pressed.connect(func():
+		WorldState.music_muted = not WorldState.music_muted
+		_bgm.volume_db = -80.0 if WorldState.music_muted else WorldState.music_volume_db
+		_update_settings_labels()
+	)
+	vol_row.add_child(_mute_btn)
+
+	_add_divider(v)
+
+	# Video
+	var vid_hdr := Label.new()
+	vid_hdr.text = "PANTALLA Y RENDIMIENTO"
+	_style_lbl(vid_hdr, 12, Color("#90e0ef"))
+	v.add_child(vid_hdr)
+
+	var vid_row := HBoxContainer.new()
+	vid_row.add_theme_constant_override("separation", 6)
+	v.add_child(vid_row)
 
 	var fs_btn := Button.new()
-	fs_btn.text = "Alternar Pantalla Completa"
-	_style_btn(fs_btn, 12)
+	fs_btn.text = "Pantalla Completa / Ventana"
+	fs_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(fs_btn, 11)
 	fs_btn.pressed.connect(func():
 		var mode := DisplayServer.window_get_mode()
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	)
-	v.add_child(fs_btn)
+	vid_row.add_child(fs_btn)
+
+	_vsync_btn = Button.new()
+	_style_btn(_vsync_btn, 11)
+	_vsync_btn.pressed.connect(func():
+		WorldState.vsync_enabled = not WorldState.vsync_enabled
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if WorldState.vsync_enabled else DisplayServer.VSYNC_DISABLED)
+		_update_settings_labels()
+	)
+	vid_row.add_child(_vsync_btn)
+
+	var res_row := HBoxContainer.new()
+	res_row.add_theme_constant_override("separation", 6)
+	v.add_child(res_row)
+	for res_opt in [[1280, 720], [1600, 900], [1920, 1080]]:
+		var rw: int = res_opt[0]
+		var rh: int = res_opt[1]
+		var rb := Button.new()
+		rb.text = "%dx%d" % [rw, rh]
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(rb, 11)
+		rb.pressed.connect(func():
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_size(Vector2i(rw, rh))
+		)
+		res_row.add_child(rb)
+
+	_add_divider(v)
+
+	# Gemini API
+	var ai_hdr := Label.new()
+	ai_hdr.text = "INTELIGENCIA ARTIFICIAL (GEMINI)"
+	_style_lbl(ai_hdr, 12, Color("#e0aaff"))
+	v.add_child(ai_hdr)
 
 	_api_status_label = Label.new()
-	_api_status_label.text = "Gemini API: Conectada" if GeminiClient.has_valid_key() else "Gemini API: Modo simulacion local (sin secrets.cfg)"
 	_api_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_lbl(_api_status_label, 12, Color("#90e0ef"))
+	_style_lbl(_api_status_label, 11)
 	v.add_child(_api_status_label)
 
+	var key_row := HBoxContainer.new()
+	key_row.add_theme_constant_override("separation", 6)
+	v.add_child(key_row)
+
+	_api_key_input = LineEdit.new()
+	_api_key_input.secret = true
+	_api_key_input.placeholder_text = "Pega aqui tu Gemini API Key (opcional, se guarda en local)"
+	_api_key_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_input(_api_key_input)
+	key_row.add_child(_api_key_input)
+
+	_model_select = OptionButton.new()
+	_model_select.add_item("gemini-2.5-flash")
+	_model_select.add_item("gemini-2.5-pro")
+	_style_input(_model_select)
+	key_row.add_child(_model_select)
+
+	var save_key_btn := Button.new()
+	save_key_btn.text = "Guardar Key"
+	_style_btn(save_key_btn, 11, Color("#89b45e"), Color("#263423"))
+	save_key_btn.pressed.connect(_on_save_api_key)
+	key_row.add_child(save_key_btn)
+
+	_add_divider(v)
+
+	var guide_lbl := Label.new()
+	guide_lbl.text = "Controles: WASD Mover | Click/F Atacar/Picar | E Interactuar | 1-5 Acciones | TAB Gemini"
+	guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_lbl(guide_lbl, 11, Color("#8d99ae"))
+	v.add_child(guide_lbl)
+
 	var close_btn := Button.new()
-	close_btn.text = "LISTO"
-	_style_btn(close_btn, 13, Color("#d4a359"))
-	close_btn.pressed.connect(func(): _settings_popup.visible = false)
+	close_btn.text = "GUARDAR Y CERRAR"
+	_style_btn(close_btn, 13, Color("#d4a359"), Color("#2a3444"))
+	close_btn.pressed.connect(func():
+		WorldState.save_user_settings()
+		_settings_popup.visible = false
+	)
 	v.add_child(close_btn)
+
+	_update_settings_labels()
+
+
+func _update_settings_labels() -> void:
+	var pct := int(round(((_vol_slider.value + 36.0) / 36.0) * 100.0))
+	_vol_pct_lbl.text = "%d%%" % pct
+	_mute_btn.text = "Silenciado" if WorldState.music_muted else "Silenciar"
+	_vsync_btn.text = "V-Sync: ON" if WorldState.vsync_enabled else "V-Sync: OFF"
+	if GeminiClient.has_valid_key():
+		_api_status_label.text = "Estado: API Key activa (Modelo: %s)" % GeminiClient.model
+		_api_status_label.add_theme_color_override("font_color", Color("#95d5b2"))
+	else:
+		_api_status_label.text = "Estado: Modo simulacion local (pega tu clave abajo para activar Gemini real)"
+		_api_status_label.add_theme_color_override("font_color", Color("#ffd166"))
+
+
+func _on_save_api_key() -> void:
+	var raw_key := _api_key_input.text.strip_edges()
+	if raw_key == "":
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("gemini", "api_key", raw_key)
+	cfg.set_value("gemini", "model", _model_select.get_item_text(_model_select.selected))
+	cfg.save("res://secrets.cfg")
+	GeminiClient.reload_credentials()
+	_api_key_input.text = ""
+	_update_settings_labels()
 
 
 func _update_role_preview() -> void:
