@@ -1,19 +1,15 @@
 extends Control
-## Menu Principal, Selector de Mundos con previsualizacion procedural, Unirse por IP y Ajustes.
+## Menu Principal, Selector de Mundos con previsualizacion procedural, Unirse por IP, Editor de PJ y Ajustes.
 
 const BACKDROP_SCRIPT := preload("res://scenes/menu/MenuBackdrop.gd")
 const CHUNK_CLASS := preload("res://world/WorldChunk.gd")
-const FONT_PIXEL := preload("res://assets/theme/font_normal.ttf")
-const TEX_PANEL := preload("res://assets/theme/theme_1/nine_path_panel.png")
-const TEX_PANEL_BG := preload("res://assets/theme/theme_1/nine_path_bg.png")
-const TEX_BTN_NORMAL := preload("res://assets/theme/theme_1/button_normal.png")
-const TEX_BTN_HOVER := preload("res://assets/theme/theme_1/button_hover.png")
-const TEX_BTN_PRESSED := preload("res://assets/theme/theme_1/button_pressed.png")
 const MUSIC_MENU := preload("res://assets/audio/theme_dream.ogg")
 
-const TEX_NINJA := preload("res://assets/sprites/characters/ninja_blue.png")
-const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green.png")
-const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue.png")
+const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
+const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green_hd.png")
+const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue_hd.png")
+const TEX_ANOMALY := preload("res://assets/sprites/characters/anomaly_hd.png")
+const EDITOR_SCENE_PATH := "res://entities/character_editor/CharacterEditor.tscn"
 
 const WORLDS_SAVE_PATH := "user://worlds.json"
 
@@ -114,53 +110,72 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_preview_time += delta
 	if _role_preview and _role_preview.texture is AtlasTexture:
-		var row := int(fmod(_preview_time * 5.0, 4.0))
+		var row := 1 + int(fmod(_preview_time * 5.0, 4.0))
 		var at := _role_preview.texture as AtlasTexture
-		at.region = Rect2(0, row * 16, 16, 16)
+		at.region = Rect2(0, row * 80, 64, 80)
 
 
-func _make_panel(alt: bool = false) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = TEX_PANEL_BG if alt else TEX_PANEL
-	sb.texture_margin_left = 5
-	sb.texture_margin_right = 5
-	sb.texture_margin_top = 5
-	sb.texture_margin_bottom = 5
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 12
+func _make_card_box(bg_col: Color = Color(0.08, 0.10, 0.14, 0.92), border_col: Color = Color("#9a7848"), pad_h: int = 16, pad_v: int = 14, radius: int = 6) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 2)
 	return sb
 
 
-func _style_btn(btn: Button, font_sz: int = 13) -> void:
-	var n := StyleBoxTexture.new()
-	n.texture = TEX_BTN_NORMAL
-	n.texture_margin_left = 4
-	n.texture_margin_right = 4
-	n.texture_margin_top = 2
-	n.texture_margin_bottom = 2
-	n.content_margin_left = 12
-	n.content_margin_right = 12
-	n.content_margin_top = 8
-	n.content_margin_bottom = 8
-	var h := n.duplicate()
-	h.texture = TEX_BTN_HOVER
-	var p := n.duplicate()
-	p.texture = TEX_BTN_PRESSED
+func _add_divider(parent: Control, col: Color = Color("#5a472e")) -> void:
+	var line := ColorRect.new()
+	line.color = col
+	line.custom_minimum_size = Vector2(0, 1)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(line)
+
+
+func _style_btn(btn: Button, font_sz: int = 13, accent: Color = Color("#6b778d"), bg_col: Color = Color("#1e2533")) -> void:
+	var n := _make_card_box(bg_col, accent, 12, 8, 4)
+	n.set_border_width_all(1)
+	n.shadow_size = 1
+
+	var h := _make_card_box(bg_col.lightened(0.14), Color("#e6b86a"), 12, 8, 4)
+	h.set_border_width_all(1)
+	h.shadow_size = 1
+
+	var p := _make_card_box(bg_col.darkened(0.18), Color("#ffd166"), 12, 8, 4)
+	p.set_border_width_all(1)
+	p.shadow_size = 0
+
 	btn.add_theme_stylebox_override("normal", n)
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("pressed", p)
-	btn.add_theme_font_override("font", FONT_PIXEL)
 	btn.add_theme_font_size_override("font_size", font_sz)
-	btn.add_theme_color_override("font_color", Color("#2b2118"))
-	btn.add_theme_color_override("font_hover_color", Color("#000000"))
+	btn.add_theme_color_override("font_color", Color("#f6f2e9"))
+	btn.add_theme_color_override("font_hover_color", Color("#ffd166"))
+	btn.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	btn.add_theme_constant_override("outline_size", 2)
 
 
-func _style_lbl(lbl: Label, sz: int = 12, col: Color = Color("#2b2118")) -> void:
-	lbl.add_theme_font_override("font", FONT_PIXEL)
+func _style_input(inp: Control) -> void:
+	var sb := _make_card_box(Color("#0c1017"), Color("#4b5870"), 10, 6, 4)
+	sb.set_border_width_all(1)
+	sb.shadow_size = 0
+	inp.add_theme_stylebox_override("normal", sb)
+	inp.add_theme_font_size_override("font_size", 13)
+	inp.add_theme_color_override("font_color", Color("#f6f2e9"))
+
+
+func _style_lbl(lbl: Label, sz: int = 13, col: Color = Color("#f6f2e9")) -> void:
 	lbl.add_theme_font_size_override("font_size", sz)
 	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color("#0b0e14"))
+	lbl.add_theme_constant_override("outline_size", 2)
 
 
 func _build_main_page() -> void:
@@ -170,38 +185,39 @@ func _build_main_page() -> void:
 
 	# Titulo epico superior
 	var title_box := PanelContainer.new()
-	title_box.position = Vector2(310, 32)
-	title_box.size = Vector2(660, 112)
-	title_box.add_theme_stylebox_override("panel", _make_panel())
+	title_box.position = Vector2(290, 28)
+	title_box.size = Vector2(700, 114)
+	title_box.add_theme_stylebox_override("panel", _make_card_box(Color(0.08, 0.10, 0.14, 0.92), Color("#c2934e"), 20, 14, 6))
 	_main_page.add_child(title_box)
 
 	var tv := VBoxContainer.new()
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 4)
 	title_box.add_child(tv)
 
 	var t_lbl := Label.new()
 	t_lbl.text = "PANTEON"
 	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_lbl(t_lbl, 38, Color("#6b3e1b"))
+	_style_lbl(t_lbl, 40, Color("#ffd166"))
 	tv.add_child(t_lbl)
 
 	var sub_lbl := Label.new()
 	sub_lbl.text = "MUNDO SIN GUION  •  DIOSES, MORTALES Y CAOS"
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_lbl(sub_lbl, 13, Color("#495057"))
+	_style_lbl(sub_lbl, 13, Color("#b8c4d9"))
 	tv.add_child(sub_lbl)
 
-	# Panel Central: Perfil + Botones principales
+	# Panel Central: Perfil + Acciones principales
 	var center_hbox := HBoxContainer.new()
-	center_hbox.position = Vector2(240, 175)
-	center_hbox.size = Vector2(800, 330)
+	center_hbox.position = Vector2(220, 166)
+	center_hbox.size = Vector2(840, 368)
 	center_hbox.add_theme_constant_override("separation", 20)
 	_main_page.add_child(center_hbox)
 
 	# Tarjeta de Identidad y Rol
 	var profile_panel := PanelContainer.new()
-	profile_panel.custom_minimum_size = Vector2(380, 320)
-	profile_panel.add_theme_stylebox_override("panel", _make_panel(true))
+	profile_panel.custom_minimum_size = Vector2(400, 368)
+	profile_panel.add_theme_stylebox_override("panel", _make_card_box())
 	center_hbox.add_child(profile_panel)
 
 	var pv := VBoxContainer.new()
@@ -210,13 +226,15 @@ func _build_main_page() -> void:
 
 	var p_hdr := Label.new()
 	p_hdr.text = "TU PERSONAJE"
-	_style_lbl(p_hdr, 14, Color("#6b3e1b"))
+	_style_lbl(p_hdr, 14, Color("#ffd166"))
 	pv.add_child(p_hdr)
+
+	_add_divider(pv)
 
 	_name_input = LineEdit.new()
 	_name_input.text = NetworkManager.local_name if NetworkManager.local_name != "Jugador" else "Alan"
 	_name_input.placeholder_text = "Nombre del jugador"
-	_name_input.add_theme_font_override("font", FONT_PIXEL)
+	_style_input(_name_input)
 	pv.add_child(_name_input)
 
 	_role_select = OptionButton.new()
@@ -226,34 +244,45 @@ func _build_main_page() -> void:
 	_role_select.add_item("Gobernante", WorldState.Role.GOBERNANTE)
 	_role_select.add_item("Anomalia", WorldState.Role.ANOMALIA)
 	_role_select.select(1)
-	_role_select.add_theme_font_override("font", FONT_PIXEL)
+	_style_input(_role_select)
 	_role_select.item_selected.connect(func(_i): _update_role_preview())
 	pv.add_child(_role_select)
 
 	var preview_bg := PanelContainer.new()
-	preview_bg.custom_minimum_size = Vector2(0, 96)
-	preview_bg.add_theme_stylebox_override("panel", _make_panel())
+	preview_bg.custom_minimum_size = Vector2(0, 112)
+	preview_bg.add_theme_stylebox_override("panel", _make_card_box(Color("#0c1017"), Color("#4b5870"), 12, 8, 4))
 	pv.add_child(preview_bg)
 
 	var prev_hbox := HBoxContainer.new()
-	prev_hbox.add_theme_constant_override("separation", 14)
+	prev_hbox.add_theme_constant_override("separation", 12)
 	preview_bg.add_child(prev_hbox)
 
 	_role_preview = TextureRect.new()
-	_role_preview.custom_minimum_size = Vector2(64, 64)
+	_role_preview.custom_minimum_size = Vector2(76, 92)
 	_role_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_role_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	prev_hbox.add_child(_role_preview)
 
 	_role_desc_label = Label.new()
 	_role_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_role_desc_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_role_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_lbl(_role_desc_label, 11, Color("#2b2118"))
+	_style_lbl(_role_desc_label, 12, Color("#e5dfd3"))
 	prev_hbox.add_child(_role_desc_label)
+
+	var editor_btn := Button.new()
+	editor_btn.text = "PERSONALIZAR APARIENCIA (EDITOR PJ)"
+	_style_btn(editor_btn, 12, Color("#89b45e"), Color("#263423"))
+	editor_btn.pressed.connect(func():
+		_apply_profile_to_network()
+		get_tree().change_scene_to_file(EDITOR_SCENE_PATH)
+	)
+	pv.add_child(editor_btn)
 
 	# Panel de Acciones del Menu
 	var actions_panel := PanelContainer.new()
 	actions_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	actions_panel.add_theme_stylebox_override("panel", _make_panel())
+	actions_panel.add_theme_stylebox_override("panel", _make_card_box())
 	center_hbox.add_child(actions_panel)
 
 	var av := VBoxContainer.new()
@@ -261,27 +290,35 @@ func _build_main_page() -> void:
 	av.add_theme_constant_override("separation", 12)
 	actions_panel.add_child(av)
 
+	var m_hdr := Label.new()
+	m_hdr.text = "MENU DE JUEGO"
+	m_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_lbl(m_hdr, 14, Color("#ffd166"))
+	av.add_child(m_hdr)
+
+	_add_divider(av)
+
 	var play_btn := Button.new()
 	play_btn.text = "ELEGIR / CREAR MUNDO"
-	_style_btn(play_btn, 15)
+	_style_btn(play_btn, 15, Color("#d4a359"), Color("#2a3444"))
 	play_btn.pressed.connect(func(): _show_page("worlds"))
 	av.add_child(play_btn)
 
 	var join_btn := Button.new()
 	join_btn.text = "UNIRSE A PARTIDA (IP)"
-	_style_btn(join_btn, 14)
+	_style_btn(join_btn, 14, Color("#6d94c9"), Color("#222d3f"))
 	join_btn.pressed.connect(func(): _join_popup.visible = true)
 	av.add_child(join_btn)
 
 	var settings_btn := Button.new()
 	settings_btn.text = "AJUSTES Y GEMINI"
-	_style_btn(settings_btn, 13)
+	_style_btn(settings_btn, 13, Color("#7c623d"), Color("#1e2533"))
 	settings_btn.pressed.connect(func(): _settings_popup.visible = true)
 	av.add_child(settings_btn)
 
 	var quit_btn := Button.new()
 	quit_btn.text = "SALIR"
-	_style_btn(quit_btn, 13)
+	_style_btn(quit_btn, 13, Color("#a15966"), Color("#2c1d22"))
 	quit_btn.pressed.connect(func(): get_tree().quit())
 	av.add_child(quit_btn)
 
@@ -295,7 +332,7 @@ func _build_worlds_page() -> void:
 	var frame := PanelContainer.new()
 	frame.position = Vector2(44, 28)
 	frame.size = Vector2(1192, 660)
-	frame.add_theme_stylebox_override("panel", _make_panel())
+	frame.add_theme_stylebox_override("panel", _make_card_box())
 	_worlds_page.add_child(frame)
 
 	var root_v := VBoxContainer.new()
@@ -315,13 +352,15 @@ func _build_worlds_page() -> void:
 	var w_title := Label.new()
 	w_title.text = "  CARTOGRAFIA DE MUNDOS (SELECTOR DE SEMILLAS)"
 	w_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_lbl(w_title, 18, Color("#6b3e1b"))
+	_style_lbl(w_title, 18, Color("#ffd166"))
 	hdr_h.add_child(w_title)
+
+	_add_divider(root_v)
 
 	# Contenido dividido en Lista izquierda + Cartografia derecha
 	var split_h := HBoxContainer.new()
 	split_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split_h.add_theme_constant_override("separation", 14)
+	split_h.add_theme_constant_override("separation", 16)
 	root_v.add_child(split_h)
 
 	# Columna Izquierda: Presets + Guardados + Creador
@@ -337,13 +376,13 @@ func _build_worlds_page() -> void:
 
 	_worlds_list = VBoxContainer.new()
 	_worlds_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_worlds_list.add_theme_constant_override("separation", 6)
+	_worlds_list.add_theme_constant_override("separation", 8)
 	list_scroll.add_child(_worlds_list)
 	_rebuild_world_cards()
 
 	# Creador de Mundo Personalizado
 	var creator_panel := PanelContainer.new()
-	creator_panel.add_theme_stylebox_override("panel", _make_panel(true))
+	creator_panel.add_theme_stylebox_override("panel", _make_card_box(Color("#10151e"), Color("#6b593c"), 12, 10, 5))
 	left_col.add_child(creator_panel)
 
 	var cv := VBoxContainer.new()
@@ -352,7 +391,7 @@ func _build_worlds_page() -> void:
 
 	var c_lbl := Label.new()
 	c_lbl.text = "FORJAR NUEVO MUNDO"
-	_style_lbl(c_lbl, 12, Color("#6b3e1b"))
+	_style_lbl(c_lbl, 13, Color("#ffd166"))
 	cv.add_child(c_lbl)
 
 	var c_row1 := HBoxContainer.new()
@@ -362,13 +401,13 @@ func _build_worlds_page() -> void:
 	_custom_name_input = LineEdit.new()
 	_custom_name_input.placeholder_text = "Nombre del mundo (ej. Nova Terra)"
 	_custom_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_custom_name_input.add_theme_font_override("font", FONT_PIXEL)
+	_style_input(_custom_name_input)
 	c_row1.add_child(_custom_name_input)
 
 	_custom_seed_input = LineEdit.new()
 	_custom_seed_input.placeholder_text = "Semilla (numero o palabra)"
 	_custom_seed_input.custom_minimum_size = Vector2(180, 0)
-	_custom_seed_input.add_theme_font_override("font", FONT_PIXEL)
+	_style_input(_custom_seed_input)
 	c_row1.add_child(_custom_seed_input)
 
 	var c_row2 := HBoxContainer.new()
@@ -380,26 +419,26 @@ func _build_worlds_page() -> void:
 	_custom_diff_select.add_item("Normal")
 	_custom_diff_select.add_item("Caos")
 	_custom_diff_select.select(1)
-	_custom_diff_select.add_theme_font_override("font", FONT_PIXEL)
+	_style_input(_custom_diff_select)
 	c_row2.add_child(_custom_diff_select)
 
 	var rand_btn := Button.new()
 	rand_btn.text = "Aleatorio"
-	_style_btn(rand_btn, 11)
+	_style_btn(rand_btn, 12)
 	rand_btn.pressed.connect(_on_random_world_pressed)
 	c_row2.add_child(rand_btn)
 
 	var save_btn := Button.new()
 	save_btn.text = "Crear y Seleccionar"
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(save_btn, 11)
+	_style_btn(save_btn, 12, Color("#89b45e"), Color("#263423"))
 	save_btn.pressed.connect(_on_create_custom_world)
 	c_row2.add_child(save_btn)
 
 	# Columna Derecha: Mapa Cartografico Preview + Lanzar
 	var right_col := PanelContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_col.add_theme_stylebox_override("panel", _make_panel(true))
+	right_col.add_theme_stylebox_override("panel", _make_card_box(Color("#10151e"), Color("#6b593c"), 14, 12, 5))
 	split_h.add_child(right_col)
 
 	var rv := VBoxContainer.new()
@@ -408,29 +447,34 @@ func _build_worlds_page() -> void:
 
 	var r_hdr := Label.new()
 	r_hdr.text = "PREVISUALIZACION DE BIOMAS"
-	_style_lbl(r_hdr, 12, Color("#6b3e1b"))
+	_style_lbl(r_hdr, 13, Color("#ffd166"))
 	rv.add_child(r_hdr)
 
+	var map_box := PanelContainer.new()
+	map_box.add_theme_stylebox_override("panel", _make_card_box(Color("#090d13"), Color("#9a7848"), 6, 6, 4))
+	rv.add_child(map_box)
+
 	_preview_map_rect = TextureRect.new()
-	_preview_map_rect.custom_minimum_size = Vector2(0, 270)
+	_preview_map_rect.custom_minimum_size = Vector2(0, 260)
 	_preview_map_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rv.add_child(_preview_map_rect)
+	_preview_map_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	map_box.add_child(_preview_map_rect)
 
 	_world_info_label = Label.new()
 	_world_info_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_world_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_lbl(_world_info_label, 11, Color("#2b2118"))
+	_style_lbl(_world_info_label, 12, Color("#e5dfd3"))
 	rv.add_child(_world_info_label)
 
 	_host_toggle = CheckBox.new()
 	_host_toggle.text = "Abrir servidor multijugador (Puerto 7777)"
-	_host_toggle.add_theme_font_override("font", FONT_PIXEL)
-	_host_toggle.add_theme_color_override("font_color", Color("#2b2118"))
+	_host_toggle.add_theme_font_size_override("font_size", 12)
+	_host_toggle.add_theme_color_override("font_color", Color("#90e0ef"))
 	rv.add_child(_host_toggle)
 
 	var enter_btn := Button.new()
 	enter_btn.text = "ENTRAR AL MUNDO  >>>"
-	_style_btn(enter_btn, 15)
+	_style_btn(enter_btn, 15, Color("#d4a359"), Color("#2c384a"))
 	enter_btn.pressed.connect(_on_enter_world_pressed)
 	rv.add_child(enter_btn)
 
@@ -450,8 +494,13 @@ func _rebuild_world_cards() -> void:
 		all_worlds.append(copy)
 
 	for w in all_worlds:
+		var is_sel := int(w["seed"]) == int(_selected_world.get("seed", -1))
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _make_panel(true))
+		card.add_theme_stylebox_override("panel", _make_card_box(
+			Color("#1b2330") if is_sel else Color("#111620"),
+			Color("#ffd166") if is_sel else Color("#414d63"),
+			12, 8, 4
+		))
 		_worlds_list.add_child(card)
 
 		var row := HBoxContainer.new()
@@ -465,26 +514,29 @@ func _rebuild_world_cards() -> void:
 		var tag := "[GUARDADO] " if bool(w.get("is_saved", false)) else ""
 		var title := Label.new()
 		title.text = "%s%s  (%s)" % [tag, str(w["name"]), str(w["difficulty"])]
-		_style_lbl(title, 12, Color("#6b3e1b"))
+		_style_lbl(title, 13, Color("#ffd166"))
 		txt_col.add_child(title)
 
 		var sub := Label.new()
 		sub.text = "Semilla: %d | %s" % [int(w["seed"]), str(w["rule"])]
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_lbl(sub, 10, Color("#495057"))
+		_style_lbl(sub, 11, Color("#b8c4d9"))
 		txt_col.add_child(sub)
 
 		var sel_btn := Button.new()
-		sel_btn.text = "Elegir"
-		_style_btn(sel_btn, 11)
+		sel_btn.text = "Elegido" if is_sel else "Elegir"
+		_style_btn(sel_btn, 12, Color("#ffd166") if is_sel else Color("#6b778d"))
 		var world_ref := w
-		sel_btn.pressed.connect(func(): _select_world(world_ref))
+		sel_btn.pressed.connect(func():
+			_select_world(world_ref)
+			_rebuild_world_cards()
+		)
 		row.add_child(sel_btn)
 
 		if bool(w.get("is_saved", false)):
 			var del_btn := Button.new()
 			del_btn.text = "X"
-			_style_btn(del_btn, 11)
+			_style_btn(del_btn, 11, Color("#a15966"), Color("#2c1d22"))
 			var del_seed := int(w["seed"])
 			del_btn.pressed.connect(func(): _delete_saved_world(del_seed))
 			row.add_child(del_btn)
@@ -493,7 +545,7 @@ func _rebuild_world_cards() -> void:
 func _select_world(w: Dictionary) -> void:
 	_selected_world = w.duplicate()
 	_generate_minimap_preview(int(w["seed"]))
-	_world_info_label.text = "MUNDO: %s\nSEMILLA: %d\nDIFICULTAD: %s\nFE INICIAL: %d%% | HEREJIA: %d%%\n\n%s" % [
+	_world_info_label.text = "MUNDO: %s\nSEMILLA: %d  •  DIFICULTAD: %s\nFE INICIAL: %d%%  |  HEREJIA: %d%%\n\n%s" % [
 		str(w["name"]),
 		int(w["seed"]),
 		str(w["difficulty"]),
@@ -564,8 +616,8 @@ func _on_create_custom_world() -> void:
 	}
 	_saved_worlds.push_front(new_w)
 	_save_worlds_to_disk()
-	_rebuild_world_cards()
 	_select_world(new_w)
+	_rebuild_world_cards()
 
 
 func _delete_saved_world(target_seed: int) -> void:
@@ -596,10 +648,10 @@ func _save_worlds_to_disk() -> void:
 
 func _build_join_popup() -> void:
 	_join_popup = PanelContainer.new()
-	_join_popup.position = Vector2(420, 230)
-	_join_popup.size = Vector2(440, 210)
+	_join_popup.position = Vector2(410, 225)
+	_join_popup.size = Vector2(460, 210)
 	_join_popup.visible = false
-	_join_popup.add_theme_stylebox_override("panel", _make_panel())
+	_join_popup.add_theme_stylebox_override("panel", _make_card_box())
 	add_child(_join_popup)
 
 	var v := VBoxContainer.new()
@@ -607,14 +659,16 @@ func _build_join_popup() -> void:
 	_join_popup.add_child(v)
 
 	var lbl := Label.new()
-	lbl.text = "UNIRSE A MUNDO MULTIJUGADOR"
-	_style_lbl(lbl, 13, Color("#6b3e1b"))
+	lbl.text = "UNIRSE A MUNDO MULTIJUGADOR (PUERTO 7777)"
+	_style_lbl(lbl, 13, Color("#ffd166"))
 	v.add_child(lbl)
+
+	_add_divider(v)
 
 	_join_ip_input = LineEdit.new()
 	_join_ip_input.text = "127.0.0.1"
 	_join_ip_input.placeholder_text = "IP del Host"
-	_join_ip_input.add_theme_font_override("font", FONT_PIXEL)
+	_style_input(_join_ip_input)
 	v.add_child(_join_ip_input)
 
 	var h := HBoxContainer.new()
@@ -624,23 +678,23 @@ func _build_join_popup() -> void:
 	var go_btn := Button.new()
 	go_btn.text = "CONECTAR"
 	go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(go_btn, 12)
+	_style_btn(go_btn, 13, Color("#89b45e"), Color("#263423"))
 	go_btn.pressed.connect(_on_join_confirm)
 	h.add_child(go_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "CANCELAR"
-	_style_btn(cancel_btn, 12)
+	_style_btn(cancel_btn, 13, Color("#a15966"), Color("#2c1d22"))
 	cancel_btn.pressed.connect(func(): _join_popup.visible = false)
 	h.add_child(cancel_btn)
 
 
 func _build_settings_popup() -> void:
 	_settings_popup = PanelContainer.new()
-	_settings_popup.position = Vector2(390, 190)
+	_settings_popup.position = Vector2(390, 185)
 	_settings_popup.size = Vector2(500, 280)
 	_settings_popup.visible = false
-	_settings_popup.add_theme_stylebox_override("panel", _make_panel())
+	_settings_popup.add_theme_stylebox_override("panel", _make_card_box())
 	add_child(_settings_popup)
 
 	var v := VBoxContainer.new()
@@ -649,12 +703,14 @@ func _build_settings_popup() -> void:
 
 	var lbl := Label.new()
 	lbl.text = "AJUSTES Y ESTADO DE IA"
-	_style_lbl(lbl, 14, Color("#6b3e1b"))
+	_style_lbl(lbl, 14, Color("#ffd166"))
 	v.add_child(lbl)
+
+	_add_divider(v)
 
 	var vol_lbl := Label.new()
 	vol_lbl.text = "Volumen de Musica"
-	_style_lbl(vol_lbl, 11)
+	_style_lbl(vol_lbl, 12, Color("#e5dfd3"))
 	v.add_child(vol_lbl)
 
 	_vol_slider = HSlider.new()
@@ -679,12 +735,12 @@ func _build_settings_popup() -> void:
 	_api_status_label = Label.new()
 	_api_status_label.text = "Gemini API: Conectada" if GeminiClient.has_valid_key() else "Gemini API: Modo simulacion local (sin secrets.cfg)"
 	_api_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_lbl(_api_status_label, 11, Color("#1d3557"))
+	_style_lbl(_api_status_label, 12, Color("#90e0ef"))
 	v.add_child(_api_status_label)
 
 	var close_btn := Button.new()
 	close_btn.text = "LISTO"
-	_style_btn(close_btn, 12)
+	_style_btn(close_btn, 13, Color("#d4a359"))
 	close_btn.pressed.connect(func(): _settings_popup.visible = false)
 	v.add_child(close_btn)
 
@@ -699,7 +755,7 @@ func _update_role_preview() -> void:
 			desc = "Vista aerea divina. Lanzas rayos con Click, controlas clima y aceptas plegarias."
 		WorldState.Role.MORTAL:
 			tex = TEX_NINJA
-			desc = "Explorador agil. Tala, pica, lucha, construye torretas y ocultate en el Velo de Hierro."
+			desc = "Explorador agil. Tala, pica, lucha, construye defensas y ocultate en el Velo de Hierro."
 		WorldState.Role.PROFETA:
 			tex = TEX_SAMURAI_GREEN
 			desc = "Intermediario sagrado. Cura aliados, eleva la Fe o funda tu propia secta."
@@ -707,12 +763,12 @@ func _update_role_preview() -> void:
 			tex = TEX_SAMURAI_BLUE
 			desc = "Maestro de aldeas. Recauda oro, construye defensas y dicta leyes."
 		WorldState.Role.ANOMALIA:
-			tex = TEX_SAMURAI_BLUE
+			tex = TEX_ANOMALY
 			desc = "Entidad salvaje. Drena vida al atacar y evoluciona en el mundo."
 
 	var at := AtlasTexture.new()
 	at.atlas = tex
-	at.region = Rect2(0, 0, 16, 16)
+	at.region = Rect2(0, 80, 64, 80)
 	_role_preview.texture = at
 	_role_desc_label.text = desc
 

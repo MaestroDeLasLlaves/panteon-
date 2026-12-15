@@ -4,14 +4,18 @@ extends Node2D
 signal stats_updated(hp: int, max_hp: int, in_blind_zone: bool, near_station: String, inventory: Array)
 signal resources_updated(res: Dictionary, level: int, xp: int, xp_next: int)
 
-const TEX_NINJA := preload("res://assets/sprites/characters/ninja_blue.png")
-const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue.png")
-const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green.png")
+const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
+const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue_hd.png")
+const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green_hd.png")
+const TEX_ANOMALY := preload("res://assets/sprites/characters/anomaly_hd.png")
 const TEX_SHADOW := preload("res://assets/sprites/characters/shadow.png")
 const TEX_SWORD := preload("res://assets/sprites/weapons/big_sword.png")
 const TEX_BOOK := preload("res://assets/sprites/weapons/book.png")
 const TEX_AXE := preload("res://assets/sprites/weapons/axe.png")
+const TEX_SPEAR := preload("res://assets/sprites/weapons/spear.png")
 const TEX_BONE := preload("res://assets/sprites/weapons/bone.png")
+const TEX_SHIELD := preload("res://assets/sprites/weapons/shield.png")
+const WATER_FX := preload("res://entities/WaterFXHelper.gd")
 
 var peer_id: int = 1
 var player_name: String = "Jugador"
@@ -54,14 +58,27 @@ var _camera: Camera2D
 var _shadow_sprite: Sprite2D
 var _body_sprite: Sprite2D
 var _weapon_sprite: Sprite2D
+var _shield_sprite: Sprite2D
+var _water_particles: CPUParticles2D
+
+var equipped_weapon: String = "sword" # sword, axe, book, spear, bone
+var _water_depth: int = 0 # 0=seco, 1=orilla, 2=cintura, 3=profunda/nadando
+var _ripple_timer: float = 0.0
+var _ripples: Array[Dictionary] = []
 
 var _facing_col: int = 0 # 0=Down, 1=Up, 2=Left, 3=Right
 var _walk_frame: float = 0.0
 var _dash_cooldown: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_dir: Vector2 = Vector2.ZERO
+var _is_sprinting: bool = false
+var _is_defending: bool = false
+var _jump_z: float = 0.0
+var _jump_vel: float = 0.0
+var _defend_flash: float = 0.0
 var _attack_cd: float = 0.0
 var _attack_swing: float = 0.0
+var _attack_duration: float = 0.24
 var _swing_angle: float = 0.0
 var _skill_cd: float = 0.0
 var _buff_timer: float = 0.0
@@ -79,27 +96,41 @@ func _ready() -> void:
 
 	_shadow_sprite = Sprite2D.new()
 	_shadow_sprite.texture = TEX_SHADOW
-	_shadow_sprite.scale = Vector2(2.2, 2.2)
+	_shadow_sprite.scale = Vector2(2.3, 2.3)
 	_shadow_sprite.position = Vector2(0, 12)
 	add_child(_shadow_sprite)
 
 	_body_sprite = Sprite2D.new()
 	_body_sprite.hframes = 4
-	_body_sprite.vframes = 7
-	_body_sprite.scale = Vector2(2.4, 2.4)
-	_body_sprite.position = Vector2(0, -4)
+	_body_sprite.vframes = 22
+	_body_sprite.scale = Vector2(0.58, 0.58)
+	_body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_body_sprite.position = Vector2(0, -14)
 	add_child(_body_sprite)
+	WATER_FX.attach_water_shader(_body_sprite)
 
 	_weapon_sprite = Sprite2D.new()
-	_weapon_sprite.scale = Vector2(2.0, 2.0)
-	_weapon_sprite.position = Vector2(14, 0)
+	_weapon_sprite.scale = Vector2(0.42, 0.42)
+	_weapon_sprite.offset = Vector2(0, -18)
+	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_weapon_sprite.position = Vector2(9, -8)
 	add_child(_weapon_sprite)
+
+	_shield_sprite = Sprite2D.new()
+	_shield_sprite.texture = TEX_SHIELD
+	_shield_sprite.scale = Vector2(0.48, 0.48)
+	_shield_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_shield_sprite.visible = false
+	add_child(_shield_sprite)
+
+	_water_particles = WATER_FX.create_splash_particles(self)
 
 	_apply_role_visuals()
 
 	if is_local_player:
 		_camera = Camera2D.new()
 		_camera.enabled = true
+		_camera.zoom = Vector2(1.35, 1.35)
 		_camera.position_smoothing_enabled = true
 		_camera.position_smoothing_speed = 9.0
 		add_child(_camera)
@@ -112,6 +143,8 @@ func _apply_role_visuals() -> void:
 	if role == WorldState.Role.DIOS:
 		_body_sprite.visible = false
 		_weapon_sprite.visible = false
+		if _shield_sprite:
+			_shield_sprite.visible = false
 		_shadow_sprite.modulate = Color(1, 0.85, 0.2, 0.5)
 		return
 
@@ -122,17 +155,49 @@ func _apply_role_visuals() -> void:
 	match role:
 		WorldState.Role.MORTAL:
 			_body_sprite.texture = TEX_NINJA
-			_weapon_sprite.texture = TEX_SWORD
+			equipped_weapon = "sword"
 		WorldState.Role.PROFETA:
 			_body_sprite.texture = TEX_SAMURAI_GREEN
-			_weapon_sprite.texture = TEX_BOOK
+			equipped_weapon = "book"
 		WorldState.Role.GOBERNANTE:
 			_body_sprite.texture = TEX_SAMURAI_BLUE
-			_weapon_sprite.texture = TEX_AXE
+			equipped_weapon = "axe"
 		WorldState.Role.ANOMALIA:
-			_body_sprite.texture = TEX_SAMURAI_BLUE
-			_body_sprite.modulate = Color("#ff758f")
+			_body_sprite.texture = TEX_ANOMALY
+			equipped_weapon = "bone"
+	_sync_weapon_texture()
+
+
+func _sync_weapon_texture() -> void:
+	if _weapon_sprite == null:
+		return
+	match equipped_weapon:
+		"sword":
+			_weapon_sprite.texture = TEX_SWORD
+			_weapon_sprite.offset = Vector2(0, -18)
+		"axe":
+			_weapon_sprite.texture = TEX_AXE
+			_weapon_sprite.offset = Vector2(0, -18)
+		"book":
+			_weapon_sprite.texture = TEX_BOOK
+			_weapon_sprite.offset = Vector2(0, 0)
+		"spear":
+			_weapon_sprite.texture = TEX_SPEAR
+			_weapon_sprite.offset = Vector2(0, -12)
+		"bone":
 			_weapon_sprite.texture = TEX_BONE
+			_weapon_sprite.offset = Vector2(0, -18)
+		_:
+			_weapon_sprite.texture = TEX_SWORD
+			_weapon_sprite.offset = Vector2(0, -18)
+
+
+func _cycle_weapon() -> void:
+	var order := ["sword", "axe", "book", "spear", "bone"]
+	var idx := order.find(equipped_weapon)
+	equipped_weapon = order[(idx + 1) % order.size()]
+	_sync_weapon_texture()
+	WorldState.add_chronicle("[EQUIPO] %s equipo: %s" % [player_name, equipped_weapon.capitalize()])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -160,6 +225,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				perform_attack_or_gather()
 			KEY_E:
 				interact_nearby()
+			KEY_Q:
+				_cycle_weapon()
 			KEY_1:
 				eat_food()
 			KEY_2:
@@ -176,6 +243,8 @@ func _process(delta: float) -> void:
 		_attack_cd -= delta
 	if _attack_swing > 0.0:
 		_attack_swing -= delta
+	if _defend_flash > 0.0:
+		_defend_flash -= delta
 	if _skill_cd > 0.0:
 		_skill_cd -= delta
 	if _lightning_fx > 0.0:
@@ -184,6 +253,16 @@ func _process(delta: float) -> void:
 		_buff_timer -= delta
 		if _buff_timer <= 0.0:
 			speed_multiplier = 1.0
+
+	if _jump_z > 0.0 or _jump_vel != 0.0:
+		_jump_z += _jump_vel * delta
+		_jump_vel -= 620.0 * delta
+		if _jump_z <= 0.0:
+			_jump_z = 0.0
+			_jump_vel = 0.0
+			if _water_particles and _water_depth == 0:
+				_water_particles.color = Color(0.86, 0.80, 0.68, 0.72)
+				_water_particles.restart()
 
 	if is_local_player:
 		_handle_local_movement(delta)
@@ -203,36 +282,149 @@ func _process(delta: float) -> void:
 	else:
 		visible = true
 
+	_update_water_fx(delta)
 	_update_sprite_animation(delta)
 	queue_redraw()
+
+
+func _update_water_fx(delta: float) -> void:
+	WATER_FX.sync_elevation_depth(self, role == WorldState.Role.DIOS)
+	if role == WorldState.Role.DIOS:
+		_water_depth = 0
+		if _water_particles:
+			_water_particles.emitting = false
+		return
+
+	_water_depth = WATER_FX.query_water_depth(self)
+	var is_submerged := (_water_depth >= 3 and Input.is_key_pressed(KEY_CTRL))
+	if _water_particles:
+		if _water_depth > 0:
+			_water_particles.color = Color(0.84, 0.97, 1.0, 0.85)
+			_water_particles.emitting = _is_moving
+		elif _is_sprinting and _is_moving and _jump_z <= 0.5:
+			_water_particles.color = Color(0.84, 0.78, 0.64, 0.60)
+			_water_particles.emitting = true
+		else:
+			var g_state := WATER_FX.query_ground_state(self)
+			var b_name := str(g_state["biome"])
+			var g_elev := int(g_state["elev"])
+			if b_name == "Desierto Dorado":
+				_water_particles.color = Color(0.88, 0.74, 0.48, 0.65)
+				_water_particles.emitting = _is_moving
+			elif b_name == "Pantano Arcano":
+				_water_particles.color = Color(0.32, 0.44, 0.28, 0.75)
+				_water_particles.emitting = _is_moving
+			elif b_name == "Montana Rocosa" and g_elev >= 5:
+				_water_particles.color = Color(0.95, 0.98, 1.0, 0.85)
+				_water_particles.emitting = _is_moving
+			else:
+				_water_particles.emitting = false
+	_ripple_timer = WATER_FX.update_ripples(self, _ripples, _ripple_timer, _water_depth, _is_moving, is_submerged, delta)
 
 
 func _update_sprite_animation(delta: float) -> void:
 	if _body_sprite == null or role == WorldState.Role.DIOS:
 		return
 
+	var is_climbing := (_water_depth == 0 and WATER_FX.query_is_climbable(self))
+	var is_submerged := (_water_depth >= 3 and Input.is_key_pressed(KEY_CTRL))
+	var is_airborne := (_jump_z > 1.5)
+	_weapon_sprite.visible = (_water_depth < 3 and not is_climbing and not _is_defending) or _attack_swing > 0.0
+	if _shield_sprite:
+		_shield_sprite.visible = _is_defending and _attack_swing <= 0.0 and _water_depth < 3
+
+	var dir_vec := Vector2(0, 1)
+	if _facing_col == 1: dir_vec = Vector2(0, -1)
+	elif _facing_col == 2: dir_vec = Vector2(-1, 0)
+	elif _facing_col == 3: dir_vec = Vector2(1, 0)
+
 	if _attack_swing > 0.0:
-		_body_sprite.frame_coords = Vector2i(_facing_col, 4)
-		_weapon_sprite.rotation = _swing_angle + 1.2
-		_weapon_sprite.position = Vector2(cos(_swing_angle), sin(_swing_angle)) * 18.0
+		var prog := clampf(1.0 - (_attack_swing / maxf(_attack_duration, 0.01)), 0.0, 1.0)
+		var base_row := 12
+		if equipped_weapon in ["axe", "bone"]:
+			base_row = 14
+		elif equipped_weapon == "book":
+			base_row = 16
+		_body_sprite.frame_coords = Vector2i(_facing_col, base_row if prog < 0.40 else base_row + 1)
+
+		_weapon_sprite.z_index = -1 if _facing_col == 1 else 2
+		if equipped_weapon == "spear":
+			var thrust := sin(prog * PI) * 18.0
+			_weapon_sprite.position = Vector2(cos(_swing_angle), sin(_swing_angle)) * (9.0 + thrust) - Vector2(0, 9.0 + _jump_z)
+			_weapon_sprite.rotation = _swing_angle + PI * 0.5
+		elif equipped_weapon == "book":
+			_weapon_sprite.position = Vector2(cos(_swing_angle), sin(_swing_angle)) * 16.0 - Vector2(0, 10.0 + _jump_z)
+			_weapon_sprite.rotation = sin(prog * PI * 2.0) * 0.25
+		else:
+			var arc_off := lerpf(-1.35, 1.35, prog)
+			var ang := _swing_angle + arc_off
+			_weapon_sprite.position = Vector2(cos(ang), sin(ang)) * 11.0 - Vector2(0, 9.0 + _jump_z)
+			_weapon_sprite.rotation = ang + PI * 0.5
+	elif _is_defending and _water_depth < 3:
+		_body_sprite.frame_coords = Vector2i(_facing_col, 10 + (int(floor(_anim_t * 4.0)) % 2))
+		if _shield_sprite:
+			_shield_sprite.position = dir_vec * 11.0 + Vector2(0, -6.0 - _jump_z)
+			_shield_sprite.z_index = -1 if _facing_col == 1 else 2
 	else:
-		_weapon_sprite.rotation = 0.25 if _facing_col == 3 else -0.25
-		_weapon_sprite.position = Vector2(-14, 0) if _facing_col == 2 else Vector2(14, 0)
-		if _dash_timer > 0.0:
-			_body_sprite.frame_coords = Vector2i(_facing_col, 5)
+		var walk_bob := sin(_walk_frame * PI * 0.5) * 1.1 if _is_moving else 0.0
+		var water_sink := 4.0 if _water_depth == 2 else (2.0 if _water_depth == 1 else 0.0)
+		if _facing_col == 1:
+			_weapon_sprite.z_index = -1
+			_weapon_sprite.rotation = 0.22
+			_weapon_sprite.position = Vector2(9, -10 + walk_bob + water_sink - _jump_z)
+		elif _facing_col == 2:
+			_weapon_sprite.z_index = 1
+			_weapon_sprite.rotation = -0.32
+			_weapon_sprite.position = Vector2(-8, -8 + walk_bob + water_sink - _jump_z)
+		elif _facing_col == 3:
+			_weapon_sprite.z_index = 1
+			_weapon_sprite.rotation = 0.32
+			_weapon_sprite.position = Vector2(8, -8 + walk_bob + water_sink - _jump_z)
+		else:
+			_weapon_sprite.z_index = 1
+			_weapon_sprite.rotation = 0.26
+			_weapon_sprite.position = Vector2(9, -8 + walk_bob + water_sink - _jump_z)
+		if _water_depth >= 3 and not is_airborne:
+			_body_sprite.frame_coords = Vector2i(_facing_col, 20 + (int(floor(_anim_t * 5.0)) % 2))
+		elif is_airborne or _dash_timer > 0.0:
+			_body_sprite.frame_coords = Vector2i(_facing_col, 9)
+		elif is_climbing:
+			_body_sprite.frame_coords = Vector2i(1, 18)
+		elif _water_depth >= 1 and _water_depth <= 2 and _is_moving:
+			_walk_frame = fmod(_walk_frame + delta * 6.5, 4.0)
+			_body_sprite.frame_coords = Vector2i(_facing_col, 19 if int(floor(_walk_frame)) % 2 == 0 else 1 + int(floor(_walk_frame)))
+		elif _is_moving and _is_sprinting:
+			_walk_frame = fmod(_walk_frame + delta * 13.0, 4.0)
+			_body_sprite.frame_coords = Vector2i(_facing_col, 5 + int(floor(_walk_frame)))
 		elif _is_moving:
 			_walk_frame = fmod(_walk_frame + delta * 8.0, 4.0)
-			_body_sprite.frame_coords = Vector2i(_facing_col, int(floor(_walk_frame)))
+			_body_sprite.frame_coords = Vector2i(_facing_col, 1 + int(floor(_walk_frame)))
 		else:
 			_walk_frame = 0.0
 			_body_sprite.frame_coords = Vector2i(_facing_col, 0)
+
+	var base_mod := Color("#ff758f") if role == WorldState.Role.ANOMALIA else Color.WHITE
+	if _defend_flash > 0.0:
+		base_mod = Color(1.0, 0.94, 0.65)
+	WATER_FX.apply_depth_pose(_body_sprite, _shadow_sprite, _water_depth, _anim_t, _is_moving, -14.0, base_mod, is_submerged)
+	_body_sprite.position.y -= _jump_z
+	if _shadow_sprite:
+		var s_sc := clampf(1.0 - _jump_z / 50.0, 0.55, 1.0)
+		_shadow_sprite.scale = Vector2(2.3, 2.3) * s_sc
+		if is_airborne:
+			_shadow_sprite.visible = true
 
 
 func _handle_local_movement(delta: float) -> void:
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if focus_owner is LineEdit or focus_owner is TextEdit:
 		_is_moving = false
+		_is_sprinting = false
+		_is_defending = false
 		return
+
+	_is_defending = (role != WorldState.Role.DIOS) and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_V))
+	_is_sprinting = (role != WorldState.Role.DIOS) and Input.is_key_pressed(KEY_SHIFT) and not _is_defending and _water_depth < 2
 
 	var input_vec := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
@@ -254,25 +446,49 @@ func _handle_local_movement(delta: float) -> void:
 		else:
 			_facing_col = 0 if input_vec.y > 0.0 else 1
 
+	if role != WorldState.Role.DIOS and Input.is_key_pressed(KEY_SPACE) and _jump_z <= 0.1 and _dash_cooldown <= 0.0:
+		_jump_vel = 172.0
+		_dash_cooldown = 0.45
+		if _is_moving:
+			_dash_dir = input_vec.normalized()
+			_dash_timer = 0.18
+
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
-		position += _dash_dir * move_speed * 2.8 * delta
+		WATER_FX.move_with_world_collision(self, _dash_dir * move_speed * 2.15 * delta, 10.0, role == WorldState.Role.DIOS)
 	elif _is_moving:
 		var dir := input_vec.normalized()
-		if role != WorldState.Role.DIOS and Input.is_key_pressed(KEY_SPACE) and _dash_cooldown <= 0.0:
-			_dash_dir = dir
-			_dash_timer = 0.16
-			_dash_cooldown = 0.9
-		var final_speed := move_speed * (2.0 if role == WorldState.Role.DIOS else speed_multiplier)
-		position += dir * final_speed * delta
+		var water_factor := 1.0
+		if role != WorldState.Role.DIOS:
+			if _water_depth == 1:
+				water_factor = 0.85
+			elif _water_depth == 2:
+				water_factor = 0.72
+			elif _water_depth >= 3:
+				water_factor = 0.62
+			elif near_station == "Pantano Arcano":
+				water_factor = 0.88
+		var stance_mult := 0.55 if _is_defending else (1.55 if _is_sprinting else 1.0)
+		var final_speed := move_speed * (2.0 if role == WorldState.Role.DIOS else speed_multiplier * water_factor * stance_mult)
+		WATER_FX.move_with_world_collision(self, dir * final_speed * delta, 10.0, role == WorldState.Role.DIOS)
 
 
 func perform_attack_or_gather() -> void:
 	if _attack_cd > 0.0:
 		return
-	_attack_cd = 0.28
-	_attack_swing = 0.16
+	_attack_duration = 0.28 if equipped_weapon in ["axe", "bone"] else (0.20 if equipped_weapon == "spear" else 0.24)
+	_attack_cd = _attack_duration + 0.06
+	_attack_swing = _attack_duration
 	_swing_angle = (get_global_mouse_position() - global_position).angle()
+
+	var aim_vec := Vector2(cos(_swing_angle), sin(_swing_angle))
+	if abs(aim_vec.x) > abs(aim_vec.y):
+		_facing_col = 3 if aim_vec.x > 0.0 else 2
+	else:
+		_facing_col = 0 if aim_vec.y > 0.0 else 1
+
+	var reach := 88.0 if equipped_weapon in ["book", "spear"] else 70.0
+	var dmg := int(round(base_attack * (1.35 if equipped_weapon in ["axe", "bone"] else 1.0)))
 
 	var map := get_parent().get_parent() if get_parent() else null
 	if map == null:
@@ -282,19 +498,24 @@ func perform_attack_or_gather() -> void:
 	if mobs_node:
 		for m in mobs_node.get_children():
 			var m_node := m as Node2D
-			if m_node and m_node.global_position.distance_to(global_position) <= 68.0:
+			if m_node and m_node.global_position.distance_to(global_position) <= reach:
 				if m_node.has_method("take_damage"):
 					var kb: Vector2 = (m_node.global_position - global_position).normalized()
-					m_node.take_damage(base_attack, kb, self)
+					m_node.take_damage(dmg, kb, self)
 
 	var chunks_node := map.get_node_or_null("Chunks")
 	if chunks_node:
 		for ch in chunks_node.get_children():
-			for child in ch.get_children():
-				var res_node := child as Node2D
-				if res_node and res_node.has_method("take_hit") and res_node.global_position.distance_to(global_position) <= 64.0:
-					res_node.take_hit(base_attack, self)
-					return
+			var search_roots := [ch]
+			var ysort := ch.get_node_or_null("YSortProps")
+			if ysort:
+				search_roots.append(ysort)
+			for root in search_roots:
+				for child in root.get_children():
+					var res_node := child as Node2D
+					if res_node and res_node.has_method("take_hit") and res_node.global_position.distance_to(global_position) <= reach:
+						res_node.take_hit(dmg, self)
+						return
 
 
 func interact_nearby() -> void:
@@ -304,11 +525,16 @@ func interact_nearby() -> void:
 	var chunks_node := map.get_node_or_null("Chunks")
 	if chunks_node:
 		for ch in chunks_node.get_children():
-			for child in ch.get_children():
-				var res_node := child as Node2D
-				if res_node and res_node.has_method("interact") and res_node.global_position.distance_to(global_position) <= 64.0:
-					if res_node.interact(self):
-						return
+			var search_roots := [ch]
+			var ysort := ch.get_node_or_null("YSortProps")
+			if ysort:
+				search_roots.append(ysort)
+			for root in search_roots:
+				for child in root.get_children():
+					var res_node := child as Node2D
+					if res_node and res_node.has_method("interact") and res_node.global_position.distance_to(global_position) <= 64.0:
+						if res_node.interact(self):
+							return
 
 
 func eat_food() -> void:
@@ -560,7 +786,11 @@ func _check_environment() -> void:
 func apply_damage(amount: int) -> void:
 	if role == WorldState.Role.DIOS:
 		return
-	var final_dmg := maxi(1, amount - armor)
+	var mitigated := amount
+	if _is_defending and _water_depth < 3:
+		mitigated = int(ceil(float(amount) * 0.25))
+		_defend_flash = 0.18
+	var final_dmg := maxi(1, mitigated - armor)
 	hp = clampi(hp - final_dmg, 0, max_hp)
 	if hp == 0:
 		hp = max_hp
@@ -597,13 +827,30 @@ func _rpc_sync_transform(new_pos: Vector2, new_hp: int, blind: bool, facing: int
 
 
 func _draw() -> void:
+	if role != WorldState.Role.DIOS:
+		WATER_FX.draw_water_fx(self, _ripples, _water_depth)
+
 	if _lightning_fx > 0.0:
 		var local_hit := to_local(_lightning_pos)
 		draw_line(local_hit + Vector2(0, -320), local_hit, Color("#e0fbfc"), 4.0)
 		draw_circle(local_hit, 75.0 * (_lightning_fx / 0.28), Color(0.5, 0.9, 1.0, 0.35))
 
+	if _is_defending and _water_depth < 3:
+		draw_arc(Vector2(0, -10.0 - _jump_z), 20.0, -PI * 0.85, -PI * 0.15, 10, Color(0.95, 0.85, 0.45, 0.80), 3.0)
+	if _defend_flash > 0.0:
+		draw_circle(Vector2(0, -10.0 - _jump_z), 24.0, Color(1.0, 0.92, 0.50, 0.35))
+
 	if _attack_swing > 0.0:
-		draw_arc(Vector2.ZERO, 44.0, _swing_angle - 0.8, _swing_angle + 0.8, 12, Color(1, 1, 1, 0.75), 5.0)
+		var prog := clampf(1.0 - (_attack_swing / maxf(_attack_duration, 0.01)), 0.0, 1.0)
+		var arc_col := Color(0.92, 0.96, 1.0, 0.82)
+		if equipped_weapon == "book":
+			arc_col = Color(0.45, 0.92, 1.0, 0.85)
+			draw_circle(Vector2(cos(_swing_angle), sin(_swing_angle)) * 34.0, lerpf(8.0, 26.0, prog), Color(0.45, 0.92, 1.0, (1.0 - prog) * 0.55))
+		elif equipped_weapon in ["axe", "bone"]:
+			arc_col = Color(1.0, 0.78, 0.35, 0.85)
+		elif equipped_weapon == "spear":
+			arc_col = Color(0.98, 0.38, 0.44, 0.85)
+		draw_arc(Vector2(0, -4.0 - _jump_z), 46.0, _swing_angle - 0.9, _swing_angle + 0.9, 14, arc_col, 5.5)
 
 	if role == WorldState.Role.DIOS:
 		var bob := sin(_anim_t * 2.5) * 2.0
@@ -615,8 +862,9 @@ func _draw() -> void:
 			draw_circle(Vector2(cos(a) * 22.0, bob - 6 + sin(a) * 22.0), 3.0, Color.GOLD)
 	else:
 		var ratio := float(hp) / float(max_hp)
-		draw_rect(Rect2(Vector2(-18, -32), Vector2(36, 5)), Color(0.1, 0.1, 0.1, 0.85))
-		draw_rect(Rect2(Vector2(-17, -31), Vector2(34 * ratio, 3)), Color("#38b000"))
+		draw_rect(Rect2(Vector2(-18, -39), Vector2(36, 5)), Color(0.08, 0.09, 0.12, 0.88))
+		draw_rect(Rect2(Vector2(-17, -38), Vector2(34 * ratio, 3)), Color("#38b000"))
 
 	var tag := "%s Nv.%d (%s)" % [player_name, level, WorldState.role_to_string(role)]
-	draw_string(ThemeDB.fallback_font, Vector2(-56, -38), tag, HORIZONTAL_ALIGNMENT_CENTER, 112, 11, Color("#f8f9fa"))
+	draw_string(ThemeDB.fallback_font, Vector2(-55, -43), tag, HORIZONTAL_ALIGNMENT_CENTER, 112, 11, Color(0, 0, 0, 0.78))
+	draw_string(ThemeDB.fallback_font, Vector2(-56, -44), tag, HORIZONTAL_ALIGNMENT_CENTER, 112, 11, Color("#f8f9fa"))

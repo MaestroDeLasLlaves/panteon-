@@ -14,6 +14,7 @@ const LOAD_RADIUS: int = 2 # 5x5 chunks alrededor del jugador
 
 var _noise: FastNoiseLite
 var _loaded_chunks: Dictionary = {} # Vector2i -> Node2D
+var _chunk_pool: Array[Node2D] = []
 var _last_center_chunk: Vector2i = Vector2i(99999, 99999)
 
 var _chunks_container: Node2D
@@ -27,23 +28,34 @@ var _players_container: Node2D
 var _day_night_overlay: ColorRect
 var _weather_overlay: ColorRect
 var _weather_particles: CPUParticles2D
+var _query_circle: CircleShape2D
+var _shape_query: PhysicsShapeQueryParameters2D
 
 var local_player: Node2D = null
 
 
 func _ready() -> void:
 	AtomicActions.register_world_map(self)
+	y_sort_enabled = true
 
 	_noise = FastNoiseLite.new()
 	_noise.seed = WorldState.world_seed
 	_noise.frequency = 0.015
 
+	_query_circle = CircleShape2D.new()
+	_shape_query = PhysicsShapeQueryParameters2D.new()
+	_shape_query.collision_mask = 1
+	_shape_query.collide_with_bodies = true
+	_shape_query.collide_with_areas = false
+
 	_chunks_container = Node2D.new()
 	_chunks_container.name = "Chunks"
+	_chunks_container.y_sort_enabled = true
 	add_child(_chunks_container)
 
 	_structures_container = Node2D.new()
 	_structures_container.name = "Structures"
+	_structures_container.y_sort_enabled = true
 	add_child(_structures_container)
 
 	_effects_container = Node2D.new()
@@ -52,18 +64,22 @@ func _ready() -> void:
 
 	_items_container = Node2D.new()
 	_items_container.name = "Items"
+	_items_container.y_sort_enabled = true
 	add_child(_items_container)
 
 	_entities_container = Node2D.new()
 	_entities_container.name = "Entities"
+	_entities_container.y_sort_enabled = true
 	add_child(_entities_container)
 
 	_mobs_container = Node2D.new()
 	_mobs_container.name = "Mobs"
+	_mobs_container.y_sort_enabled = true
 	add_child(_mobs_container)
 
 	_players_container = Node2D.new()
 	_players_container.name = "Players"
+	_players_container.y_sort_enabled = true
 	add_child(_players_container)
 
 	var canvas_fx := CanvasLayer.new()
@@ -137,19 +153,30 @@ func _update_chunks(center_pos: Vector2) -> void:
 			var c := Vector2i(cx + dx, cy + dy)
 			needed[c] = true
 			if not _loaded_chunks.has(c):
-				var chunk := Node2D.new()
-				chunk.set_script(CHUNK_SCRIPT)
+				var chunk: Node2D
+				if _chunk_pool.size() > 0:
+					chunk = _chunk_pool.pop_back()
+					chunk.visible = true
+				else:
+					chunk = Node2D.new()
+					chunk.set_script(CHUNK_SCRIPT)
+					_chunks_container.add_child(chunk)
 				chunk.generate(c, _noise, _mobs_container, MOB_SCRIPT)
-				_chunks_container.add_child(chunk)
 				_loaded_chunks[c] = chunk
+			else:
+				_loaded_chunks[c].visible = true
 
-	# Ocultar o descargar chunks muy lejanos
+	# Culling fuera de pantalla y reciclaje al pool
 	for c in _loaded_chunks.keys():
 		if not needed.has(c):
 			var dist := Vector2(c - center_coord).length()
 			if dist > float(LOAD_RADIUS + 2):
-				_loaded_chunks[c].queue_free()
+				var old_chunk: Node2D = _loaded_chunks[c]
+				old_chunk.visible = false
+				_chunk_pool.append(old_chunk)
 				_loaded_chunks.erase(c)
+			else:
+				_loaded_chunks[c].visible = false
 
 
 func get_biome_at(pos: Vector2) -> String:
@@ -173,6 +200,100 @@ func is_near_water(pos: Vector2) -> bool:
 		if chunk.has_method("is_near_water"):
 			return chunk.is_near_water(pos - chunk.position)
 	return false
+
+
+func get_water_depth_at(pos: Vector2) -> int:
+	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var c := Vector2i(cx, cy)
+	if _loaded_chunks.has(c):
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("get_water_depth_at"):
+			return chunk.get_water_depth_at(pos - chunk.position)
+	return 0
+
+
+func is_climbable_at(pos: Vector2) -> bool:
+	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var c := Vector2i(cx, cy)
+	if _loaded_chunks.has(c):
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("is_climbable_at"):
+			return chunk.is_climbable_at(pos - chunk.position)
+	return false
+
+
+func is_bridge_at(pos: Vector2) -> bool:
+	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var c := Vector2i(cx, cy)
+	if _loaded_chunks.has(c):
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("is_bridge_at"):
+			return chunk.is_bridge_at(pos - chunk.position)
+	return false
+
+
+func get_elevation_at(pos: Vector2) -> int:
+	var cx := int(floor(pos.x / float(CHUNK_SIZE)))
+	var cy := int(floor(pos.y / float(CHUNK_SIZE)))
+	var c := Vector2i(cx, cy)
+	if _loaded_chunks.has(c):
+		var chunk = _loaded_chunks[c]
+		if chunk.has_method("get_elevation_at"):
+			return chunk.get_elevation_at(pos - chunk.position)
+	return 2
+
+
+func _is_phys_blocked(world_pos: Vector2, radius: float, push_dir_x: float = 0.0) -> bool:
+	if _query_circle == null or not is_inside_tree():
+		return false
+	_query_circle.radius = radius
+	_shape_query.shape = _query_circle
+	_shape_query.transform = Transform2D(0.0, world_pos)
+	var hits := get_world_2d().direct_space_state.intersect_shape(_shape_query, 1)
+	if not hits.is_empty() and absf(push_dir_x) > 0.01:
+		var col_node := hits[0].get("collider") as Node
+		if col_node and col_node.get_parent() and col_node.get_parent().has_method("trigger_rustle"):
+			var res_p := col_node.get_parent()
+			if res_p.get("_rustle_cd") != null and float(res_p.get("_rustle_cd")) <= 0.0:
+				res_p.set("_rustle_cd", 0.35)
+				res_p.trigger_rustle(push_dir_x)
+	return not hits.is_empty()
+
+
+func _can_traverse_step(from_pos: Vector2, to_pos: Vector2) -> bool:
+	var e_from := get_elevation_at(from_pos)
+	var e_to := get_elevation_at(to_pos)
+	if e_from <= 2 and e_to <= 2:
+		return true
+	if e_from == e_to:
+		return true
+	return is_climbable_at(from_pos) or is_climbable_at(to_pos) or is_bridge_at(from_pos) or is_bridge_at(to_pos)
+
+
+func move_entity_with_collision(entity: Node2D, delta_pos: Vector2, radius: float = 10.0, ignore_collision: bool = false) -> Vector2:
+	if ignore_collision or delta_pos == Vector2.ZERO:
+		entity.position += delta_pos
+		return delta_pos
+
+	var start := entity.position
+	var cur := start
+	var already_stuck := _is_phys_blocked(start, radius)
+
+	if absf(delta_pos.x) > 0.0001:
+		var try_x := cur + Vector2(delta_pos.x, 0.0)
+		if _can_traverse_step(cur, try_x) and (already_stuck or not _is_phys_blocked(try_x, radius, delta_pos.x)):
+			cur = try_x
+
+	if absf(delta_pos.y) > 0.0001:
+		var try_y := cur + Vector2(0.0, delta_pos.y)
+		if _can_traverse_step(cur, try_y) and (already_stuck or not _is_phys_blocked(try_y, radius, delta_pos.x)):
+			cur = try_y
+
+	entity.position = cur
+	return cur - start
 
 
 func is_near_campfire(pos: Vector2) -> bool:
@@ -205,7 +326,13 @@ func _spawn_initial_village() -> void:
 	for i in range(10):
 		var villager := Node2D.new()
 		villager.set_script(VILLAGER_SCRIPT)
-		villager.position = Vector2(randf_range(120, 390), randf_range(120, 390))
+		# 8 habitantes de Aldea Central (ropa compartida + rasgos unicos) + 2 viajeros de Aldea Libre (ropa libre)
+		villager.set("village_id", 4 if i >= 8 else 0)
+		# Spawnear en la plaza y caminos centrales (evitando las casas)
+		if i % 2 == 0:
+			villager.position = Vector2(randf_range(228, 284), randf_range(160, 360))
+		else:
+			villager.position = Vector2(randf_range(140, 380), randf_range(232, 282))
 		villager.name = "Aldeano_%d" % (i + 1)
 		_entities_container.add_child(villager)
 
