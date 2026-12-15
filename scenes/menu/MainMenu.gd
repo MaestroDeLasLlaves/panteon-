@@ -14,6 +14,10 @@ const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_gree
 const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue_hd.png")
 const TEX_ANOMALY := preload("res://assets/sprites/characters/anomaly_hd.png")
 
+const SFX_HOVER := preload("res://assets/audio/ui_hover.wav")
+const SFX_CLICK := preload("res://assets/audio/ui_click.wav")
+const SFX_OPEN := preload("res://assets/audio/ui_open.wav")
+
 const PRESET_WORLDS: Array[Dictionary] = [
 	{
 		"name": "Valhalla Verde",
@@ -54,6 +58,7 @@ const PRESET_WORLDS: Array[Dictionary] = [
 ]
 
 var _bgm: AudioStreamPlayer
+var _sfx: AudioStreamPlayer
 var _main_page: Control
 var _worlds_page: Control
 var _join_modal: Control
@@ -104,6 +109,10 @@ func _ready() -> void:
 	_bgm = AudioStreamPlayer.new()
 	add_child(_bgm)
 	_play_menu_track("res://assets/audio/menu_awake.mp3")
+
+	_sfx = AudioStreamPlayer.new()
+	_sfx.volume_db = -6.0
+	add_child(_sfx)
 
 	_build_main_page()
 	_build_worlds_page()
@@ -182,26 +191,87 @@ func _add_divider(parent: Control) -> void:
 	parent.add_child(line)
 
 
+func _play_sfx(stream: AudioStream) -> void:
+	if WorldState.music_muted or _sfx == null or stream == null:
+		return
+	_sfx.stream = stream
+	_sfx.play()
+
+
+func _make_ribbon_button(label_text: String, font_sz: int, accent: Color) -> Button:
+	var btn := Button.new()
+	btn.text = "  " + label_text
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.custom_minimum_size = Vector2(310, 44)
+
+	var n := StyleBoxFlat.new()
+	n.bg_color = Color(0.05, 0.06, 0.08, 0.62)
+	n.border_color = Color(accent.r, accent.g, accent.b, 0.72)
+	n.border_width_left = 4
+	n.border_width_bottom = 1
+	n.set_corner_radius_all(4)
+	n.content_margin_left = 16
+	n.content_margin_right = 18
+	n.content_margin_top = 8
+	n.content_margin_bottom = 8
+
+	var h := n.duplicate()
+	h.bg_color = Color(0.14, 0.11, 0.08, 0.88)
+	h.border_color = Color("#ffd166")
+	h.border_width_left = 6
+	h.border_width_top = 1
+	h.border_width_right = 1
+	h.border_width_bottom = 1
+
+	var p := h.duplicate()
+	p.bg_color = Color(0.08, 0.06, 0.04, 0.95)
+
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_font_override("font", ZELDA_THEME.get_adventure_font())
+	btn.add_theme_font_size_override("font_size", font_sz)
+	btn.add_theme_color_override("font_color", Color("#fff6d6"))
+	btn.add_theme_color_override("font_hover_color", Color("#ffd166"))
+	btn.add_theme_color_override("font_outline_color", Color("#0b0805"))
+	btn.add_theme_constant_override("outline_size", 4)
+
+	btn.pivot_offset = Vector2(0, 22)
+	btn.mouse_entered.connect(func():
+		_play_sfx(SFX_HOVER)
+		btn.text = "◆ " + label_text
+		var tw := create_tween()
+		tw.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.09).set_trans(Tween.TRANS_QUAD)
+	)
+	btn.mouse_exited.connect(func():
+		btn.text = "  " + label_text
+		var tw := create_tween()
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.1)
+	)
+	btn.pressed.connect(func(): _play_sfx(SFX_CLICK))
+	return btn
+
+
 func _build_main_page() -> void:
 	_main_page = Control.new()
 	_main_page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main_page)
 
-	# 1. Emblema PANTEON limpio flotando arriba sobre el diorama vivo
+	# 1. Emblema PANTEON a la izquierda-arriba dejando ver el valle iluminado
 	var logo_box := VBoxContainer.new()
-	logo_box.anchor_left = 0.5
-	logo_box.anchor_right = 0.5
-	logo_box.offset_left = -260
-	logo_box.offset_top = 18
-	logo_box.offset_right = 260
-	logo_box.offset_bottom = 220
+	logo_box.anchor_left = 0.0
+	logo_box.anchor_top = 0.0
+	logo_box.offset_left = 48
+	logo_box.offset_top = 28
+	logo_box.offset_right = 490
+	logo_box.offset_bottom = 250
 	logo_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	logo_box.add_theme_constant_override("separation", 0)
+	logo_box.add_theme_constant_override("separation", 2)
 	_main_page.add_child(logo_box)
 
 	var logo_rect := TextureRect.new()
 	logo_rect.texture = LOGO_TEX
-	logo_rect.custom_minimum_size = Vector2(460, 175)
+	logo_rect.custom_minimum_size = Vector2(430, 178)
 	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo_box.add_child(logo_rect)
@@ -212,67 +282,64 @@ func _build_main_page() -> void:
 	ZELDA_THEME.style_label(sub_lbl, 14, Color("#ffd166"))
 	logo_box.add_child(sub_lbl)
 
-	# 2. Columna de Menu Principal limpia y centrada
-	var menu_card := PanelContainer.new()
-	menu_card.anchor_left = 0.5
-	menu_card.anchor_right = 0.5
-	menu_card.anchor_top = 0.5
-	menu_card.anchor_bottom = 0.5
-	menu_card.offset_left = -165
-	menu_card.offset_top = -95
-	menu_card.offset_right = 165
-	menu_card.offset_bottom = 205
-	menu_card.add_theme_stylebox_override("panel", ZELDA_THEME.make_parchment_box(true))
-	_main_page.add_child(menu_card)
-
+	# 2. Cintas flotantes de Menu sin caja tosca alrededor
 	var mv := VBoxContainer.new()
-	mv.alignment = BoxContainer.ALIGNMENT_CENTER
+	mv.anchor_left = 0.0
+	mv.anchor_top = 1.0
+	mv.anchor_bottom = 1.0
+	mv.offset_left = 64
+	mv.offset_top = -310
+	mv.offset_right = 390
+	mv.offset_bottom = -42
 	mv.add_theme_constant_override("separation", 10)
-	menu_card.add_child(mv)
+	_main_page.add_child(mv)
 
-	var play_btn := Button.new()
-	play_btn.text = "NUEVA AVENTURA"
-	ZELDA_THEME.style_button(play_btn, 16, Color("#ffd166"))
-	play_btn.pressed.connect(func(): _show_page("worlds"))
+	var play_btn := _make_ribbon_button("NUEVA AVENTURA", 17, Color("#ffd166"))
+	play_btn.pressed.connect(func():
+		_play_sfx(SFX_OPEN)
+		_show_page("worlds")
+	)
 	mv.add_child(play_btn)
 
-	var join_btn := Button.new()
-	join_btn.text = "MULTIJUGADOR"
-	ZELDA_THEME.style_button(join_btn, 14, Color("#6d94c9"))
-	join_btn.pressed.connect(func(): _open_modal(_join_modal))
+	var join_btn := _make_ribbon_button("MULTIJUGADOR", 15, Color("#6d94c9"))
+	join_btn.pressed.connect(func():
+		_play_sfx(SFX_OPEN)
+		_open_modal(_join_modal)
+	)
 	mv.add_child(join_btn)
 
-	var editor_btn := Button.new()
-	editor_btn.text = "TALLER DE PERSONAJE"
-	ZELDA_THEME.style_button(editor_btn, 14, Color("#89b45e"))
+	var editor_btn := _make_ribbon_button("TALLER DE PERSONAJE", 15, Color("#89b45e"))
 	editor_btn.pressed.connect(func():
 		_apply_profile_to_network()
 		_fade_to_scene(EDITOR_SCENE_PATH)
 	)
 	mv.add_child(editor_btn)
 
-	var opt_btn := Button.new()
-	opt_btn.text = "OPCIONES"
-	ZELDA_THEME.style_button(opt_btn, 14, Color("#c89b3c"))
-	opt_btn.pressed.connect(func(): _open_modal(_settings_modal))
+	var opt_btn := _make_ribbon_button("OPCIONES", 15, Color("#c89b3c"))
+	opt_btn.pressed.connect(func():
+		_play_sfx(SFX_OPEN)
+		_open_modal(_settings_modal)
+	)
 	mv.add_child(opt_btn)
 
-	var quit_btn := Button.new()
-	quit_btn.text = "SALIR"
-	ZELDA_THEME.style_button(quit_btn, 13, Color("#a15966"))
+	var quit_btn := _make_ribbon_button("SALIR", 14, Color("#a15966"))
 	quit_btn.pressed.connect(func(): get_tree().quit())
 	mv.add_child(quit_btn)
 
-	# 3. Tarjeta discreta del Viajero actual en esquina inferior izquierda
+	# 3. Medallon del Viajero actual en esquina inferior derecha
 	var badge := PanelContainer.new()
-	badge.anchor_left = 0.0
+	badge.anchor_left = 1.0
+	badge.anchor_right = 1.0
 	badge.anchor_top = 1.0
 	badge.anchor_bottom = 1.0
-	badge.offset_left = 18
-	badge.offset_top = -94
-	badge.offset_right = 290
-	badge.offset_bottom = -16
-	badge.add_theme_stylebox_override("panel", ZELDA_THEME.make_parchment_box(true))
+	badge.offset_left = -286
+	badge.offset_top = -90
+	badge.offset_right = -24
+	badge.offset_bottom = -18
+	var b_sb := ZELDA_THEME.make_parchment_box(true)
+	b_sb.bg_color = Color(0.06, 0.06, 0.08, 0.72)
+	b_sb.set_border_width_all(1)
+	badge.add_theme_stylebox_override("panel", b_sb)
 	_main_page.add_child(badge)
 
 	var bh := HBoxContainer.new()

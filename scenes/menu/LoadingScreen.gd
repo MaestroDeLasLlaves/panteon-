@@ -3,6 +3,7 @@ extends Control
 
 const CHUNK_CLASS := preload("res://world/WorldChunk.gd")
 const ZELDA_THEME := preload("res://ui/ZeldaTheme.gd")
+const TEX_KEYART := preload("res://assets/sprites/ui/menu_keyart.jpg")
 const TEX_NINJA := preload("res://assets/sprites/characters/ninja_hd.png")
 const TEX_SAMURAI_GREEN := preload("res://assets/sprites/characters/samurai_green_hd.png")
 const TEX_SAMURAI_BLUE := preload("res://assets/sprites/characters/samurai_blue_hd.png")
@@ -60,9 +61,18 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
+	var art_bg := TextureRect.new()
+	art_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art_bg.texture = TEX_KEYART
+	art_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art_bg.modulate = Color(0.32, 0.34, 0.42, 1.0)
+	art_bg.z_index = -3
+	add_child(art_bg)
+
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color("#0b1019")
+	bg.color = Color(0.03, 0.04, 0.07, 0.58)
 	bg.z_index = -2
 	add_child(bg)
 
