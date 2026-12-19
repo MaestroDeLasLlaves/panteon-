@@ -1,0 +1,17 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/VehicleSystems.gd" id="1"]
+
+[node name="Moto_Police" type="VehicleBody3D"]
+script = ExtResource("1")
+corp = 0
+model_path = "res://assets/models/Moto_Police.glb"
+is_motorcycle = true
+wheelbase = 1.56
+wheel_radius = 0.34
+wheel_rest_length = 0.12
+suspension_travel = 0.16
+suspension_stiffness = 75.0
+suspension_max_force = 6000.0
+wheel_friction_slip = 3.9
+wheel_roll_influence = 0.05

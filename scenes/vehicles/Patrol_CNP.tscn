@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/VehicleSystems.gd" id="1"]
+
+[sub_resource type="BoxShape3D" id="shape_lower"]
+size = Vector3(1.99, 0.67, 4.86)
+
+[sub_resource type="BoxShape3D" id="shape_cabin"]
+size = Vector3(1.75, 0.67, 3.24)
+
+[node name="Patrol_CNP" type="VehicleBody3D"]
+script = ExtResource("1")
+corp = 0
+wheelbase = 2.94
+wheel_radius = 0.4
+wheel_rest_length = 0.15
+suspension_travel = 0.22
+suspension_stiffness = 62.0
+suspension_max_force = 12000.0
+wheel_friction_slip = 3.6
+wheel_roll_influence = 0.12
+
+[node name="COL_Lower" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.71, 0)
+shape = SubResource("shape_lower")
+
+[node name="COL_Cabin" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 0.52)
+shape = SubResource("shape_cabin")

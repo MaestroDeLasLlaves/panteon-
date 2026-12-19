@@ -8,19 +8,20 @@
 
 config_version=5
 
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
 [application]
 
-config/name="Panteon: Mundo sin Guion"
-run/main_scene="res://scenes/menu/BootSplash.tscn"
+config/name="Simulador Policial España"
+config/description="Simulador de patrulla CNP / Guardia Civil estilo FivePD (low-poly)"
+run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
 
-WorldState="*res://core/WorldState.gd"
-ContractManager="*res://core/ContractManager.gd"
-NetworkManager="*res://network/NetworkManager.gd"
-AtomicActions="*res://core/AtomicActions.gd"
-GeminiClient="*res://ai/GeminiClient.gd"
+GameState="*res://scripts/systems/GameState.gd"
 
 [display]
 
@@ -30,4 +31,42 @@ window/stretch/mode="canvas_items"
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=1
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+textures/default_filters/anisotropic_filtering_level=4
+environment/defaults/default_clear_color=Color(0.55, 0.7, 0.9, 1)
+anti_aliasing/quality/screen_space_aa=2
+
+[shader_globals]
+
+wetness={
+"type": "float",
+"value": 0.0
+}
+puddle_depth={
+"type": "float",
+"value": 0.0
+}
+wind={
+"type": "float",
+"value": 0.2
+}
+rain_amount={
+"type": "float",
+"value": 0.0
+}
+splash0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+splash1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+splash2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+splash3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/VehicleSystems.gd" id="1"]
+
+[node name="Ambulance_UVI" type="VehicleBody3D"]
+script = ExtResource("1")
+corp = 0
+model_path = "res://assets/models/Ambulance_UVI.glb"
+wheelbase = 3.76
+wheel_radius = 0.41
+wheel_rest_length = 0.14
+suspension_travel = 0.20
+suspension_stiffness = 78.0
+suspension_max_force = 22000.0
+wheel_friction_slip = 3.5
+wheel_roll_influence = 0.14

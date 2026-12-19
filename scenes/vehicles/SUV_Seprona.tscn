@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/VehicleSystems.gd" id="1"]
+
+[node name="SUV_Seprona" type="VehicleBody3D"]
+script = ExtResource("1")
+corp = 1
+model_path = "res://assets/models/SUV_Seprona.glb"
+wheelbase = 2.94
+wheel_radius = 0.43
+wheel_rest_length = 0.16
+suspension_travel = 0.24
+suspension_stiffness = 68.0
+suspension_max_force = 15000.0
+wheel_friction_slip = 3.8
+wheel_roll_influence = 0.12
